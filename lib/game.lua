@@ -141,9 +141,8 @@ function M.all_avatars()
 	return out
 end
 
--- A position as the game takes it. The engine reads a plain { x, y, z } table as a vector without a
--- check, and the game closes (a pod drop, probe 2026-11-28). Anything but a table stays as it is; nil
--- for a table with no numbers in x and y.
+-- A position as a vector of the game, which closes when the engine gets a plain { x, y, z } table. Anything
+-- but a table comes back as it is; nil for a table with no numbers in x and y.
 function M.vector(pos)
 	if type(pos) ~= "table" then return pos end
 	if type(pos.x) ~= "number" or type(pos.y) ~= "number" then return nil end

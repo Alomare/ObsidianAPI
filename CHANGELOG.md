@@ -2,7 +2,7 @@
 
 New, changed or removed capabilities, one line each, brief and direct. The section of a release becomes the notes of that release.
 
-## Next
+## 1.59.0
 
 - Fixed: `api.stratagems.drop` with a plain `{ x, y, z }` position no longer closes the game.
 - Fixed: `api.enemies.spawn_entity`, `api.enemies.force_wave`, `api.world.explode` and `api.audio.play` turn a plain `{ x, y, z }` position into the game's vector, as the other calls do.
