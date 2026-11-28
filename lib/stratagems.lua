@@ -198,6 +198,7 @@ end
 function M.drop(name, pos)
 	local unit, why = my_unit()
 	if not unit then return false, why end
+	pos = game.vector(pos)
 	if not pos then return false, "no_position" end
 	local s = catalog.stratagem(name)
 	if not s then return false, "not_available" end

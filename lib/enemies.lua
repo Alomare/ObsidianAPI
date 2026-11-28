@@ -125,6 +125,7 @@ end
 function M.spawn_entity(path, pos)
 	local st = game.state()
 	if not (game.in_mission() and st.entity_spawner) then return false, "not_in_mission" end
+	pos = game.vector(pos)
 	if not pos then return false, "no_position" end
 	st.entity_spawner:spawn_entity(path, pos, game.global("Quaternion").identity(), nil, {})
 	return true
@@ -842,7 +843,7 @@ function M.force_wave(name, pos)
 	if not wave then return false, "unknown_wave" end
 	local groups = game.global("EnemyGroupSettings")
 	if not wave_loaded(wave, groups) then return false, "not_loaded" end
-	pos = pos or world.ahead(10)
+	if pos == nil then pos = world.ahead(10) else pos = game.vector(pos) end
 	if not pos then return false, "no_position" end
 	for _, event in ipairs(wave.events or {}) do
 		for _, g in ipairs(event.groups or {}) do em:spawn_group(pos, groups[g.group], nil, wave.cost) end

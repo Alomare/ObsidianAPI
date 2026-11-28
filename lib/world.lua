@@ -520,6 +520,8 @@ end
 function M.explode(pos, power, radius)
 	local st = game.state()
 	if not (type(st) == "table" and st.explosion_manager and pos) then return false, "not_in_mission" end
+	pos = game.vector(pos)
+	if not pos then return false, "bad_type" end
 	local unit = game.my_unit()
 	local info = { force = 10, center_radius = radius / 3, blast_radius = radius, center_power = power, blast_power = power / 2,
 		armorpiercing = false, ignore_shields = false, ignore_armor = false }

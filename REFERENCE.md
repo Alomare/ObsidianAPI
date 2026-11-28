@@ -2455,6 +2455,7 @@ Reaching the running game: the current state, the local player, and writes the g
 - `api.game.my_unit()`
 - `api.game.component(name)`
 - `api.game.all_avatars()`: Everyone's units in this session: the local one first.
+- `api.game.vector(pos)`: A position as the game takes it. The engine reads a plain { x, y, z } table as a vector without a check, and the game closes (a pod drop, probe 2026-11-28). Anything but a table stays as it is; nil for a table with no numbers in x and y.
 - `api.game.box(v)`: A vector as a table the game keeps across frames.
 - `api.game.unbox(t)`
 - `api.game.command(unit, component, command, data)`: Queues a command on a unit this peer owns. Returns false when the game would have asserted.

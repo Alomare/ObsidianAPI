@@ -68,6 +68,8 @@ function M.play(event, pos)
 	if not has_event(world, event) then return false, "unknown_event" end
 	local timpani = game.global("TimpaniWorld")
 	if pos then
+		pos = game.vector(pos)
+		if not pos then return false, "bad_type" end
 		timpani.trigger_event(world, event, pos)
 	else
 		timpani.trigger_event(world, event)

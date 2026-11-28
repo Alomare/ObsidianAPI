@@ -141,6 +141,15 @@ function M.all_avatars()
 	return out
 end
 
+-- A position as the game takes it. The engine reads a plain { x, y, z } table as a vector without a
+-- check, and the game closes (a pod drop, probe 2026-11-28). Anything but a table stays as it is; nil
+-- for a table with no numbers in x and y.
+function M.vector(pos)
+	if type(pos) ~= "table" then return pos end
+	if type(pos.x) ~= "number" or type(pos.y) ~= "number" then return nil end
+	return global("Vector3")(pos.x, pos.y, type(pos.z) == "number" and pos.z or 0)
+end
+
 -- A vector as a table the game keeps across frames.
 function M.box(v)
 	return global("Vector3Aux").box({ x = 0, y = 0, z = 0 }, v)
