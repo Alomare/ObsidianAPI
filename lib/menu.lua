@@ -1223,6 +1223,43 @@ local function fit(s, width, style)
 	return table.concat(chars, "", 1, low) .. CUT_MARK
 end
 
+-- How far a text wider than its box has scrolled: it rests at the start, moves to the end, rests there and
+-- moves back. Every box keeps time with the same clock, so long texts move together.
+M.SCROLL_SPEED, M.SCROLL_REST = 40, 1.2
+function M.scroll_offset(over, clock)
+	if over <= 0 then return 0 end
+	local move = over / M.SCROLL_SPEED
+	local u = clock % (2 * (M.SCROLL_REST + move))
+	if u < M.SCROLL_REST then return 0 end
+	if u < M.SCROLL_REST + move then return (u - M.SCROLL_REST) * M.SCROLL_SPEED end
+	if u < 2 * M.SCROLL_REST + move then return over end
+	return over - (u - 2 * M.SCROLL_REST - move) * M.SCROLL_SPEED
+end
+
+-- A line of text in a box from x, width wide, on the band from band_y up band_h: placed by align when it fits,
+-- or else scrolling inside the box, so nothing is cut. Answers the width it shows.
+local function put_scroll(s, x, y, width, style, c, band_y, band_h, align)
+	local w = width_of(s, style)
+	if w <= width then
+		if align == "center" then
+			put(s, x + width / 2, y, style, c, "center")
+		elseif align == "right" then
+			put(s, x + width, y, style, c, "right")
+		else
+			put(s, x, y, style, c)
+		end
+		return w
+	end
+	-- A loader without clip areas gets the text cut instead.
+	if not M.kit.clip then
+		put(fit(s, width, style), x, y, style, c)
+		return width
+	end
+	local shift = M.scroll_offset(w - width, M.clock or 0)
+	M.kit:clip(x, band_y, width, band_h, function() put(s, x - shift, y, style, c) end)
+	return width
+end
+
 local function wrap_text(text, width, style)
 	local lines, line = {}, ""
 	for w in text:gmatch("%S+") do
@@ -1364,11 +1401,11 @@ local function draw_nav(win, bottom, mx, my)
 		if on then kit:rect(x, y, 3, row_h, GOLD) end
 		if e.folder then
 			kit:poly(arrow_points(M.closed[e.folder] and "right" or "down", x + 18, y + row_h / 2, 4), on and GOLD or FAINT)
-			put(fit(name_of(e.folder), nav_w - 40, FOLDER), x + 30, mid(y, row_h, FOLDER), FOLDER, on and WHITE or GREY)
+			put_scroll(name_of(e.folder), x + 30, mid(y, row_h, FOLDER), nav_w - 40, FOLDER, on and WHITE or GREY, y, row_h)
 		else
 			local left = x + NAV_INDENT
 			kit:glyph(e.root.icon or "page", left + 14, y + (row_h - 15) / 2, 15, on and GOLD or GREY)
-			put(fit(text_of(e.root.owner, e.root.title, "title"), nav_w - 50 - NAV_INDENT, BODY), left + 39, mid(y, row_h, BODY), BODY, on and WHITE or GREY)
+			put_scroll(text_of(e.root.owner, e.root.title, "title"), left + 39, mid(y, row_h, BODY), nav_w - 50 - NAV_INDENT, BODY, on and WHITE or GREY, y, row_h)
 		end
 	end
 end
@@ -1382,35 +1419,12 @@ local function draw_switch(right, y, on)
 	kit:rect(on and right - inset - knob or right - SWITCH_W + inset, y + inset, knob, SWITCH_H - inset * 2, on and DARK or GREY)
 end
 
--- The widest value a stepper row can show: every choice, or a number's minimum, maximum and value. The
--- field takes that width whatever the value, so the arrows stay put while the value changes. Kept on the
--- row while its choices and the panel's scale stay the same.
-local function widest_value(frame, it, value)
-	local scale = M.kit.panel_scale or 1
-	local cached = it.widest_value
-	if it.kind == "choice" and cached and cached.choices == it.choices and cached.n == #(it.choices or {}) and cached.scale == scale then
-		return math.max(cached.w, width_of(value, BODY))
-	end
-	local w, swatch = width_of(value, BODY), false
-	if it.kind == "choice" then
-		for _, c in ipairs(it.choices or {}) do
-			w = math.max(w, width_of(tostring(c.label), BODY))
-			swatch = swatch or type(c.swatch) == "table"
-		end
-		it.widest_value = { choices = it.choices, n = #(it.choices or {}), scale = scale, w = w }
-	elseif type(it.min) == "number" and type(it.max) == "number" then
-		w = math.max(w, width_of(shown_number(frame, it, it.min), BODY), width_of(shown_number(frame, it, it.max), BODY))
-	end
-	return w
-end
-
-local function draw_stepper(frame, right, y, row, value, mx, my, swatch, room)
+-- A stepper fills the value column of the row, so every row's arrows stand in the same two places. A value
+-- wider than the space between them scrolls there.
+local function draw_stepper(right, y, row, value, mx, my, swatch, width)
 	local kit = M.kit
 	local extra = type(swatch) == "table" and SWATCH + 6 or 0
-	-- At most half the row, so a long list of names leaves the row's own words room.
-	local most = math.max(STEPPER_W, math.floor((room or 0) / 2))
-	local w = math.min(math.max(widest_value(frame, row.it, value) + STEP_W * 2 + 10 + extra, STEPPER_W), most)
-	value = fit(value, w - STEP_W * 2 - 10 - extra, BODY)
+	local w = math.max(width, STEPPER_W)
 	local left = right - w
 	kit:layer(LAYER_MARK)
 	kit:panel({ left, y + 3, w, ROW_H - 6, cut = 4, corners = "br", fill = FIELD })
@@ -1419,35 +1433,41 @@ local function draw_stepper(frame, right, y, row, value, mx, my, swatch, room)
 	kit:layer(LAYER_MARK + 1)
 	kit:glyph("back", left + 5, y + (ROW_H - 11) / 2, 11, inside(row.minus, mx, my) and GOLD or GREY)
 	kit:glyph("forward", right - STEP_W + 5, y + (ROW_H - 11) / 2, 11, inside(row.plus, mx, my) and GOLD or GREY)
-	local cx = left + w / 2 + extra / 2
+	local room = w - STEP_W * 2 - 10 - extra
+	local shown = math.min(width_of(value, BODY), room)
+	-- The swatch and the value together, centred between the arrows.
+	local sx = left + (w - shown - extra) / 2
 	if extra > 0 then
-		local sx = cx - width_of(value, BODY) / 2 - extra
 		kit:rect(sx - 1, y + (ROW_H - SWATCH) / 2 - 1, SWATCH + 2, SWATCH + 2, RESTING)
 		kit:layer(LAYER_MARK + 2)
 		kit:rect(sx, y + (ROW_H - SWATCH) / 2, SWATCH, SWATCH, { swatch[1] or 255, swatch[2] or 255, swatch[3] or 255 })
 		kit:layer(LAYER_MARK + 1)
 	end
-	put(value, cx, mid(y, ROW_H, BODY), BODY, WHITE, "center")
+	put_scroll(value, sx + extra, mid(y, ROW_H, BODY), shown, BODY, WHITE, y, ROW_H)
 	return w
 end
 
--- A bar with a knob at the value's place, the value written to its right. The bar's area goes in
--- row.track for the mouse.
-local function draw_slider(right, y, row, text, value, lit)
+-- A bar with a knob at the value's place, the value written to its right. The bar fills the value column
+-- beside the widest value the row can show, so the bar stays put while the value changes. The bar's area
+-- goes in row.track for the mouse.
+local function draw_slider(frame, right, y, row, text, value, lit, width)
 	local kit, it = M.kit, row.it
 	local text_w = math.max(width_of(text, SMALL), 30)
-	local track_right = right - text_w - 10
-	local left = track_right - SLIDER_W
-	row.track = { x = left - 6, y = y, w = SLIDER_W + 12, h = ROW_H, left = left, width = SLIDER_W }
+	if type(it.min) == "number" and type(it.max) == "number" then
+		text_w = math.max(text_w, width_of(shown_number(frame, it, it.min), SMALL), width_of(shown_number(frame, it, it.max), SMALL))
+	end
+	local bar_w = math.max(40, width - text_w - 16)
+	local left = right - text_w - 10 - bar_w
+	row.track = { x = left - 6, y = y, w = bar_w + 12, h = ROW_H, left = left, width = bar_w }
 	local share = 0
 	if type(value) == "number" then share = math.max(0, math.min(1, (value - it.min) / (it.max - it.min))) end
 	local cy = y + ROW_H / 2
 	kit:layer(LAYER_MARK)
-	kit:rect(left, cy - 2, SLIDER_W, 4, FIELD)
+	kit:rect(left, cy - 2, bar_w, 4, FIELD)
 	kit:layer(LAYER_MARK + 1)
-	kit:rect(left, cy - 2, SLIDER_W * share, 4, lit and GOLD or GREY)
+	kit:rect(left, cy - 2, bar_w * share, 4, lit and GOLD or GREY)
 	kit:layer(LAYER_MARK + 2)
-	kit:rect(left + SLIDER_W * share - 3, cy - 7, 6, 14, lit and GOLD or WHITE)
+	kit:rect(left + bar_w * share - 3, cy - 7, 6, 14, lit and GOLD or WHITE)
 	kit:layer(LAYER_MARK)
 	put(text, right, mid(y, ROW_H, SMALL), SMALL, WHITE, "right")
 	return right - left + 6
@@ -1462,17 +1482,18 @@ local function draw_button(right, y, over)
 	return BUTTON_W
 end
 
--- Draws what a row shows on its right, and answers how wide that is.
-local function draw_control(frame, row, right, mx, my, lit, room)
+-- Draws what a row shows in the value column, width wide up to right, and answers how wide that is.
+-- Steppers and sliders fill the column; switches, buttons and arrows sit at the right edge of it.
+local function draw_control(frame, row, right, mx, my, lit, width)
 	local kit, y, it = M.kit, row.y, row.it
 	local control, value, extra = control_of(frame, it)
 	if control == "switch" then
 		draw_switch(right, y + (ROW_H - SWITCH_H) / 2, value)
 		return SWITCH_W
 	elseif control == "stepper" then
-		return draw_stepper(frame, right, y, row, value, mx, my, extra, room)
+		return draw_stepper(right, y, row, value, mx, my, extra, width)
 	elseif control == "slider" then
-		return draw_slider(right, y, row, value, extra, lit)
+		return draw_slider(frame, right, y, row, value, extra, lit, width)
 	elseif control == "run" then
 		return draw_button(right, y, lit)
 	elseif control == "open" or control == "input" then
@@ -1550,9 +1571,10 @@ local function draw_guide(guide, x, y, right)
 end
 
 -- What a row being typed into shows on its right: the text so far and a caret. Answers how wide.
-local function draw_field(row, right, left)
+-- The field fills the value column of the row, as a stepper does.
+local function draw_field(row, right, width)
 	local kit = M.kit
-	local w = math.max(STEPPER_W, math.min(260, math.floor((right - left) * 0.55)))
+	local w = math.max(STEPPER_W, width)
 	kit:layer(LAYER_MARK)
 	kit:panel({ right - w, row.y + 3, w, ROW_H - 6, cut = 4, corners = "br", fill = FIELD })
 	kit:rect(right - w, row.y + 3, 2, ROW_H - 6, GOLD)
@@ -1636,10 +1658,23 @@ local function any_resettable(list)
 	return false
 end
 
+-- The share of a row the name takes. The rest, past the reset column, is the value column: every row's
+-- value, button or switch sits in that column, so they line up down the page.
+M.LABEL_SHARE = 0.7
+
+-- Where the value column of a row runs, between the names and the reset column: its left edge and width.
+function M.value_column(text_left, control_right)
+	local span = control_right - text_left
+	local width = math.max(STEPPER_W, span - math.floor(span * M.LABEL_SHARE))
+	return control_right - width, width
+end
+
 local function draw_rows(frame, list, shown, left, right, top, mx, my)
 	local kit, hits = M.kit, M.hits
 	local row_right = right - PAD - TRACK_W
 	local control_right = any_resettable(list) and row_right - RESET_W or row_right
+	local text_left = left + INDENT
+	local value_left, value_w = M.value_column(text_left, control_right)
 	local y = top
 	for i = frame.top, math.min(#list, frame.top + shown - 1) do
 		y = y - ROW_H
@@ -1658,28 +1693,31 @@ local function draw_rows(frame, list, shown, left, right, top, mx, my)
 		end
 		local label = text_of(it.owner or frame.owner, it.label, "label")
 		if it.kind == "header" then
-			local text = fit(label, row.w - PAD * 2, HEADING)
 			kit:layer(LAYER_MARK)
-			put(text, left + PAD, y + 7, HEADING, GOLD)
+			local used = put_scroll(label, left + PAD, y + 7, row_right - left - PAD - 10, HEADING, GOLD, y, ROW_H)
 			kit:layer(LAYER_BACK + 3)
-			local after = left + PAD + width_of(text, HEADING) + 10
+			local after = left + PAD + used + 10
 			if after < row_right then kit:rect(after, y + 11, row_right - after, 1, DIVIDER) end
 		elseif it.kind == "label" then
 			kit:layer(LAYER_MARK)
-			put(fit(label, row.w - PAD * 2, BODY), left + PAD, mid(y, ROW_H, BODY), BODY, GREY)
+			put_scroll(label, left + PAD, mid(y, ROW_H, BODY), row_right - left - PAD, BODY, GREY, y, ROW_H)
 		else
 			local typing = M.field and M.field.item == it
-			local used = typing and draw_field(row, control_right, left + INDENT) or draw_control(frame, row, control_right, mx, my, active or over, control_right - left - INDENT)
+			if typing then
+				draw_field(row, control_right, value_w)
+			else
+				draw_control(frame, row, control_right, mx, my, active or over, value_w)
+			end
 			draw_reset(frame, row, row_right, mx, my)
 			-- An icon of the game's HUD before the words, such as a stratagem's.
-			local text_x = left + INDENT
+			local text_x = text_left
 			if it.icon then
 				kit:layer(LAYER_MARK)
 				local size = ROW_H - 6
 				if kit:icon(it.icon, text_x, y + 3, size, size, { 255, 255, 255 }) ~= false then text_x = text_x + size + 7 end
 			end
 			kit:layer(LAYER_MARK)
-			put(fit(label, control_right - used - 12 - text_x, BODY), text_x, mid(y, ROW_H, BODY), BODY, typing and GOLD or WHITE)
+			put_scroll(label, text_x, mid(y, ROW_H, BODY), value_left - 12 - text_x, BODY, typing and GOLD or WHITE, y, ROW_H)
 		end
 	end
 end
@@ -1706,7 +1744,7 @@ local function draw_page(win, bottom, mx, my)
 	local titles = {}
 	for i, f in ipairs(M.stack) do titles[i] = f.title end
 	kit:layer(LAYER_MARK)
-	put(fit(table.concat(titles, " / "), right - title_x - PAD, PAGE), title_x, mid(head_y, PAGE_H, PAGE), PAGE, WHITE)
+	put_scroll(table.concat(titles, " / "), title_x, mid(head_y, PAGE_H, PAGE), right - title_x - PAD, PAGE, WHITE, head_y, PAGE_H)
 	kit:layer(LAYER_BACK + 2)
 	kit:rect(left, head_y, right - left, 1, DIVIDER)
 
@@ -2516,7 +2554,7 @@ function P.draw_tab_heading(p, box, top, mx, my)
 	kit:rect(left, y, 3, h, GOLD)
 	local reset_w = tab.reset and h or 0
 	local title = string.upper(text_of(p.owner, tab.title, "title"))
-	put(fit(title, right - left - PAD * 2 - reset_w, TAB_TITLE), left + PAD, mid(y, h, TAB_TITLE), TAB_TITLE, WHITE)
+	put_scroll(title, left + PAD, mid(y, h, TAB_TITLE), right - left - PAD * 2 - reset_w, TAB_TITLE, WHITE, y, h)
 	if tab.reset then
 		local area = { x = right - TRACK_W - h, y = y, w = h, h = h, tab_reset = tab }
 		hits.tab_reset = area
@@ -2614,7 +2652,7 @@ function P.draw_panel_body(p, box)
 		if over then kit:rect(left, head_y, PAGE_H, PAGE_H, HOVER) end
 		kit:layer(LAYER_MARK)
 		kit:glyph("back", left + 11, head_y + (PAGE_H - 13) / 2, 13, over and GOLD or GREY)
-		put(fit(frame.title, right - left - PAGE_H - PAD, HEADING), left + PAGE_H, mid(head_y, PAGE_H, HEADING), HEADING, WHITE)
+		put_scroll(frame.title, left + PAGE_H, mid(head_y, PAGE_H, HEADING), right - left - PAGE_H - PAD, HEADING, WHITE, head_y, PAGE_H)
 		kit:layer(LAYER_BACK + 2)
 		kit:rect(left, head_y, right - left, 1, DIVIDER)
 		top = head_y
@@ -2827,6 +2865,7 @@ function M.frame()
 	local script = global("Script")
 	local vectors, quaternions, matrices = script.temp_count()
 	local dt = global("ENGINE_DT") or 0
+	M.clock = (M.clock or 0) + dt
 	if M.panel_on then P.panel_frame(dt) end
 	if M.shown then
 		hold_focus()
