@@ -2,7 +2,7 @@
 
 New, changed or removed capabilities, one line each, brief and direct. The section of a release becomes the notes of that release.
 
-## Next
+## 1.60.0
 
 - Changed: Rows of the in-game window now give names 70% of the width and line values up in one column, so steppers, sliders and fields have the same width on every row.
 - Changed: Text too long for the space now scrolls back and forth instead of being cut with dots: row names, values, headings, page titles and the page list.
