@@ -2,6 +2,11 @@
 
 New, changed or removed capabilities, one line each, brief and direct. The section of a release becomes the notes of that release.
 
+## Next
+
+- Changed: Rows of the in-game window now give names 70% of the width and line values up in one column, so steppers, sliders and fields have the same width on every row.
+- Changed: Text too long for the space now scrolls back and forth instead of being cut with dots: row names, values, headings, page titles and the page list.
+
 ## 1.59.0
 
 - Fixed: `api.stratagems.drop` with a plain `{ x, y, z }` position no longer closes the game.
