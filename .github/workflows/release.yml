@@ -18,3 +18,16 @@ jobs:
     uses: Alomare/HD1-LuaModdingSkill/.github/workflows/mod-release.yml@main
     with:
       check: python3 tools/reference.py --check
+
+  # Posts the release to the Obsidian Kit updates channel on Discord. Needs the repository secret
+  # DISCORD_KIT_WEBHOOK; without it the job says so and posts nothing. Prereleases are not posted.
+  discord:
+    needs: release
+    uses: Alomare/HD1-LuaModdingSkill/.github/workflows/mod-discord.yml@main
+    with:
+      tag: ${{ github.ref_name }}
+      username: Obsidian
+      avatar: https://raw.githubusercontent.com/Alomare/ObsidianLauncher/main/assets/discord-avatar.png
+      footer: Obsidian Kit
+    secrets:
+      webhook: ${{ secrets.DISCORD_KIT_WEBHOOK }}

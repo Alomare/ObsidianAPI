@@ -1,0 +1,25 @@
+# Posts a release that is already out to the Obsidian Kit updates channel on Discord, for one that was
+# missed. A release from release.yml is posted by that workflow. Needs the repository secret
+# DISCORD_KIT_WEBHOOK.
+name: Discord
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to post (for example v1.2.0)
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  discord:
+    uses: Alomare/HD1-LuaModdingSkill/.github/workflows/mod-discord.yml@main
+    with:
+      tag: ${{ inputs.tag }}
+      username: Obsidian
+      avatar: https://raw.githubusercontent.com/Alomare/ObsidianLauncher/main/assets/discord-avatar.png
+      footer: Obsidian Kit
+    secrets:
+      webhook: ${{ secrets.DISCORD_KIT_WEBHOOK }}
