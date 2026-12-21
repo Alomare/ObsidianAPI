@@ -2,6 +2,11 @@
 
 New, changed or removed capabilities, one line each, brief and direct. The section of a release becomes the notes of that release.
 
+## Next
+
+- Fixed: Opening the Arsenal with a custom weapon, stratagem or perk made from a DLC item no longer closes the game.
+- Fixed: A custom item with its own unlock made from a DLC item stays locked until that unlock opens, also for players who have the DLC.
+
 ## 1.60.0
 
 - Changed: Rows of the in-game window now give names 70% of the width and line values up in one column, so steppers, sliders and fields have the same width on every row.

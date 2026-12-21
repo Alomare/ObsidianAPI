@@ -1158,7 +1158,15 @@ function M.install()
 		local def = record_of(name)
 		return original(def and def.base or name, ...)
 	end)
+	-- Having the pack opens a custom item with its base, but not one whose own unlock is still shut: the
+	-- menus offer what either this or ProgressionSettings.can_use allows.
 	wrap("DlcSettings", "can_use", function(original, name, ...)
+		local def = record_of(name)
+		if def and own_unlock(name) == false then return false end
+		return original(def and def.base or name, ...)
+	end)
+	-- The Arsenal asks for the pack of every paid item, and the game stops on a name no pack has.
+	wrap("DlcSettings", "get_entitlement_id_by_item_name", function(original, name, ...)
 		local def = record_of(name)
 		return original(def and def.base or name, ...)
 	end)
