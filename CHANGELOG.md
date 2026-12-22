@@ -2,7 +2,7 @@
 
 New, changed or removed capabilities, one line each, brief and direct. The section of a release becomes the notes of that release.
 
-## Next
+## 1.61.0
 
 - New: `api.player.scale_speed(fn)` and `api.player.scale_damage(fn)` change how fast a Helldiver moves and what a hit costs them, and work together across mods: all factors multiply. `api.player.unscale(fn)` stops one.
 - New: `api.cosmetics.worn_by(unit)` lists the helmet, armor and cape any player wears, custom ones included.
@@ -14,7 +14,7 @@ New, changed or removed capabilities, one line each, brief and direct. The secti
 - New: `stats.num_uses = false` gives a custom stratagem unlimited uses.
 - Changed: The lists of the in-game window and of panels scroll smoothly, and the scroll bar follows the mouse without steps.
 - Fixed: Opening the Arsenal with a custom weapon, stratagem or perk made from a DLC item no longer closes the game.
-- Fixed: A custom item with its own unlock made from a DLC item stays locked until that unlock opens, also for players who have the DLC.
+- Fixed: A custom item with a separate unlock made from a DLC item stays locked until that unlock opens, also for players who have the DLC.
 - Changed: A part of the library that keeps failing no longer stops the parts after it or switches the library off, and each error is logged once.
 - Changed: Steps of `api.game.after` due on the same frame run in the order they were asked for.
 - Fixed: `bot:armored` and `bot:heavy` failed on every call, which stopped fight orders limited to armored or heavy enemies. Now they answer.
