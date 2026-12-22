@@ -6,6 +6,7 @@ New, changed or removed capabilities, one line each, brief and direct. The secti
 
 - Fixed: Opening the Arsenal with a custom weapon, stratagem or perk made from a DLC item no longer closes the game.
 - Fixed: A custom item with its own unlock made from a DLC item stays locked until that unlock opens, also for players who have the DLC.
+- Fixed: `api.world.part_visible` works from client mods, as it only changes what this player sees.
 
 ## 1.60.0
 

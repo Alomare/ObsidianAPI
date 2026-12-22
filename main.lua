@@ -212,7 +212,7 @@ return {
 	data = data,
 	catalog = catalog,
 	world = guard(world, { "shading", "flash", "cursor", "to_screen", "ahead", "raycast", "clear_decals", "light", "time_scale", "time_now", "visible",
-		"flashlight", "time_of_day", "sun", "parts_of", "cape_of", "hidden", "detail", "planet_shading", "placement", "part_units", "part_hidden",
+		"flashlight", "time_of_day", "sun", "parts_of", "cape_of", "hidden", "detail", "planet_shading", "placement", "part_units", "part_hidden", "part_visible",
 		"arc", "attach_effect", "detach_effect", "pickups" }),
 	player = guard(player, { "lives" }),
 	gear = guard(gear),
