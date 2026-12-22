@@ -829,7 +829,7 @@ api.cosmetics.define({ name = "mymod_plate", base = "cus_body_default", title = 
 | `model` | The unit it spawns. For armour, `{ male = path, female = path }`, or one path for both. Model it on the base's skeleton: Minediver exports the base rigged |
 | `unlock` | As a custom stratagem's |
 
-`worn()` answers the custom cosmetics this player wears, by slot. `list()`, `get(name)`, `unlock(name)`, `lock(name)` and `is_unlocked(name)` work as for weapons.
+`worn()` answers the custom cosmetics this player wears, by slot, and `worn_by(unit)` the names of the helmet, body and cape of any Helldiver, the game's or custom. `list()`, `get(name)`, `unlock(name)`, `lock(name)` and `is_unlocked(name)` work as for weapons.
 
 What other players see works as for weapons: the network carries the base's index, and a machine with the same mod draws the custom model. The game's save keeps the base too, and Obsidian API remembers the custom choice with the save, so a save stays good after the mod is removed: the player wears the base.
 
@@ -1650,6 +1650,28 @@ Bots help the squad the game's own ways, with the inputs a player uses:
 - **On their own.** `bot:auto_revive(radius)` (15 meters) and `bot:auto_heal(radius)` (20 meters, under 80% health) start these by themselves between other orders, while the bot follows or fights. `false` stops either. `auto_heal(radius, { below = 0.5 })` starts only under half health, and `retry` (both calls, 5 seconds) is how long a bot waits before it tries again someone it failed to help. Only one bot goes to each Helldiver: the free one nearest to them. A bot is free when it calls no stratagem, helps no one, isn't downed and isn't in a vehicle seat, carrying an objective, using something or extracting.
 
 Both answer `true` once started, or `false` and a reason, and `on_done(ok, reason)` hears how it ended. With no unit and another bot already on the way to everyone who needs it, the reason is `"already_helped"`. While one runs, the bot's other orders wait, though a bot that fights shoots back on the way at enemies within 10 meters, and `bot:stop_helping()` ends it. A bot changes weapons only while it stands calm (not downed, knocked down, throwing or in another animation), since a weapon taken out in the middle of one leaves the body in a pose with no animation. A bot wearing the heal drone's backpack (`equipment/equipment_drone_heal_backpack_01`) heals whoever stands within 6 meters of the drone with no order at all.
+
+### Visits
+
+`bot:visit(unit, opts, on_done)` sends a bot to a unit and keeps it there while a mod does something with it: joining an emote, standing guard at a thing. The bot walks within `opts.reach` metres (1.2), stops and stands still with no button held. The rest of `opts`, all optional:
+
+- `arrive`: `fn(bot, unit)`, called once it stands there. `false` calls the visit off.
+- `stay`: `fn(bot, unit)`, called each frame. The visit lasts as long as it answers `true`; with no `stay` it ends on arrival.
+- `time`: the seconds before it gives up on the way (20).
+- `brave`: `true` keeps the visit going when an enemy the bot fights comes up. Otherwise the fight comes first.
+
+`on_done(ok, reason)` hears how it ended. `bot:visiting()` answers the unit and whether the bot is there yet, or `false`, and `bot:cancel_visit()` ends it.
+
+`api.bots.nearest(pos, radius, want)` picks who to send: the free bot nearest to a position (the player's when `nil`) within `radius` metres (15), and the distance to it. `want` is a function given a bot, `true` for the ones to look at.
+
+```lua
+local bot = api.bots.nearest(nil, 12)
+if bot then
+  local company = true
+  bot:visit(api.game.my_unit(), { reach = 1, stay = function() return company end })
+  api.game.after(600, function() company = false end)   -- lets it go after 600 frames
+end
+```
 
 ### Grenades and reloads
 
