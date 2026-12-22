@@ -22,8 +22,10 @@ local function call(def, what, ...)
 end
 
 function M.define(def)
+	if type(def) ~= "table" or def.id == nil then return nil, "bad_type" end
+	-- Defined again, as by a mod that loads twice: the new one takes the place of the old.
+	if not M.defs[def.id] then M.order[#M.order + 1] = def.id end
 	M.defs[def.id] = def
-	M.order[#M.order + 1] = def.id
 	return def
 end
 

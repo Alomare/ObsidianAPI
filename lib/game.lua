@@ -142,9 +142,12 @@ function M.all_avatars()
 end
 
 -- A position as a vector of the game, which closes when the engine gets a plain { x, y, z } table. Anything
--- but a table comes back as it is; nil for a table with no numbers in x and y.
+-- but a table comes back as it is; nil for a table with no numbers in x and y, and for a number, a string, a
+-- boolean or a function.
 function M.vector(pos)
-	if type(pos) ~= "table" then return pos end
+	local kind = type(pos)
+	if kind == "number" or kind == "string" or kind == "boolean" or kind == "function" then return nil end
+	if kind ~= "table" then return pos end
 	if type(pos.x) ~= "number" or type(pos.y) ~= "number" then return nil end
 	return global("Vector3")(pos.x, pos.y, type(pos.z) == "number" and pos.z or 0)
 end
@@ -218,18 +221,23 @@ end
 
 -- Runs fn after this many frames, for work the game needs spread over frames.
 function M.after(frames, fn)
+	if type(frames) ~= "number" or type(fn) ~= "function" then return false, "bad_type" end
 	M.due[#M.due + 1] = { left = frames, fn = fn }
+	return true
 end
 
 function M.tick()
-	for i = #M.due, 1, -1 do
-		local job = M.due[i]
+	if #M.due == 0 then return end
+	-- A new list first: a step can ask for another one. Steps of the same frame run in the order they came.
+	local now, later = {}, {}
+	for _, job in ipairs(M.due) do
 		job.left = job.left - 1
-		if job.left <= 0 then
-			table.remove(M.due, i)
-			local ok, err = pcall(job.fn)
-			if not ok then obsidian.log("delayed step: " .. tostring(err)) end
-		end
+		if job.left <= 0 then now[#now + 1] = job else later[#later + 1] = job end
+	end
+	M.due = later
+	for _, job in ipairs(now) do
+		local ok, err = pcall(job.fn)
+		if not ok then obsidian.log("delayed step: " .. tostring(err)) end
 	end
 end
 

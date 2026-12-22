@@ -29,7 +29,7 @@ end
 
 -- A world position as map units at zoom 1, or nil outside a mission.
 function M.to_map(pos, l)
-	l = l or level()
+	l, pos = l or level(), game.vector(pos)
 	if not (l and pos) then return nil end
 	local v3, q = game.global("Vector3"), game.global("Quaternion")
 	local turn = q(v3(0, 0, -1), math.rad(-45))
@@ -188,7 +188,11 @@ Marker.__index = Marker
 -- to follow a unit. opts: icon (a material the map gui loaded, "icon_map_pickup_generic" by
 -- default), size in map pixels (18), color { a, r, g, b }.
 function M.marker(pos, opts)
-	opts = opts or {}
+	opts = type(opts) == "table" and opts or {}
+	if pos ~= nil then
+		pos = game.vector(pos)
+		if not pos then return nil, "bad_type" end
+	end
 	if pos == nil and opts.unit == nil then return nil, "bad_type" end
 	if opts.icon ~= nil and type(opts.icon) ~= "string" then return nil, "bad_type" end
 	if opts.size ~= nil and not (type(opts.size) == "number" and opts.size > 0) then return nil, "out_of_range" end

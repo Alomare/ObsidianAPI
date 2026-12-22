@@ -15,6 +15,12 @@ New, changed or removed capabilities, one line each, brief and direct. The secti
 - Changed: The lists of the in-game window and of panels scroll smoothly, and the scroll bar follows the mouse without steps.
 - Fixed: Opening the Arsenal with a custom weapon, stratagem or perk made from a DLC item no longer closes the game.
 - Fixed: A custom item with its own unlock made from a DLC item stays locked until that unlock opens, also for players who have the DLC.
+- Changed: A part of the library that keeps failing no longer stops the parts after it or switches the library off, and each error is logged once.
+- Changed: Steps of `api.game.after` due on the same frame run in the order they were asked for.
+- Fixed: `bot:armored` and `bot:heavy` failed on every call, which stopped fight orders limited to armored or heavy enemies. Now they answer.
+- Fixed: One bot with an error stopped every bot. Now only that bot stands still.
+- Fixed: `api.enemies.near`, `api.enemies.nearest`, `api.player.teleport` and `api.world.camera.place` closed the game when given a position as a plain table. Now a table works, and anything else is refused.
+- Fixed: A listener that takes itself off during a hit no longer makes the next listener miss that hit.
 - Fixed: Refilling ammunition no longer takes unlimited magazines away from a weapon that has them.
 - Fixed: `api.world.part_visible` works from client mods, as it only changes what this player sees.
 

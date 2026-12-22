@@ -673,6 +673,7 @@ end
 local function teleport(pos, unit)
 	local unit, why = my_unit(unit)
 	if not unit then return false, why end
+	pos = game.vector(pos)
 	if not pos then return false, "no_position" end
 	local units = game.global("Unit")
 	if not (game.master(unit, "mover") and units.mover(unit)) then return false, "seated" end

@@ -629,7 +629,7 @@ P.ARMOR_KEEP = 2
 
 function Bot:armored(enemy)
 	local unit = self:unit()
-	if not (unit and alive(enemy)) then return false end
+	if not (unit and enemy ~= nil and game.global("Unit").alive(enemy)) then return false end
 	self.armor_seen = self.armor_seen or {}
 	local seen = self.armor_seen[enemy]
 	if seen and M.clock - seen.at < P.ARMOR_KEEP then return seen.yes end
@@ -5018,9 +5018,9 @@ function P.guest_tick(dt)
 	end
 	if lobby then
 		local text = #mine > 0 and M.encode_guests(seed, mine) or ""
-		if text ~= guests.sent then
+		if text ~= guests.sent or guests.lobby ~= lobby.lobby then
 			local ok = pcall(lobby.set_member_data, lobby, P.GUEST_KEY, text)
-			if ok then guests.sent = text end
+			if ok then guests.sent, guests.lobby = text, lobby.lobby end
 		end
 		local me = game.global("Network").peer_id()
 		local ok, members = pcall(lobby.members, lobby)
@@ -5169,7 +5169,20 @@ function M.drive_all()
 		if b.removed then
 			-- on_death took it out.
 		elseif unit then
-			drive(b, unit, dt)
+			-- Each bot by itself: one that fails stands still, and the others go on.
+			local fine, err = pcall(drive, b, unit, dt)
+			if not fine then
+				local input = game.master(unit, "input")
+				if input then
+					local t = blank_input()
+					t.is_active = false
+					input.input_data = t
+				end
+				if not b.drive_failed then
+					b.drive_failed = true
+					obsidian.log("bots: " .. tostring(b.name) .. ": " .. tostring(err))
+				end
+			end
 		else
 			if b.job then finish(b, false, "no_avatar") end
 			if b.leap then end_jump(b, false, "no_avatar") end

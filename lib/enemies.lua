@@ -24,6 +24,7 @@ end
 
 -- Whether a unit from the catalog can spawn right now.
 function M.available(enemy)
+	if type(enemy) ~= "table" then return false end
 	local boot = game.global("Boot")
 	local packages = type(boot) == "table" and boot.package_manager
 	if not packages then return false end
@@ -152,6 +153,7 @@ function M.kill_all()
 end
 
 function M.kill_near(radius)
+	if type(radius) ~= "number" then return false, "bad_type" end
 	if not game.in_mission() then return false, "not_in_mission" end
 	local me = game.my_unit()
 	if not me then return false, "no_avatar" end
@@ -385,6 +387,9 @@ function M.nearest(pos)
 		if not me then return nil end
 		pos = units.world_position(me, 0)
 	end
+	-- The engine's distance closes the game on a plain table.
+	pos = game.vector(pos)
+	if not pos then return nil end
 	local best, best_distance = nil, math.huge
 	for _, unit in ipairs(M.list()) do
 		local distance = v3.distance(units.world_position(unit, 0), pos)
@@ -407,6 +412,7 @@ function M.apply_status(unit, template)
 end
 
 function M.stun_near(radius)
+	if type(radius) ~= "number" then return false, "bad_type" end
 	if not game.in_mission() then return false, "not_in_mission" end
 	local me = game.my_unit()
 	if not me then return false, "no_avatar" end
@@ -426,6 +432,8 @@ function M.near(radius, pos)
 		if not me then return {} end
 		pos = units.world_position(me, 0)
 	end
+	pos, radius = game.vector(pos), tonumber(radius)
+	if not (pos and radius) then return {} end
 	local found, distances = {}, {}
 	for _, unit in ipairs(M.list()) do
 		local distance = v3.distance(units.world_position(unit, 0), pos)
@@ -796,6 +804,7 @@ local PRESSURE = {
 -- Bigger fights with no change to the seed. t: cap, difficulty, patrols, interval. A number sets one,
 -- false gives it back to the game, and one left out stays as it is.
 function M.set_pressure(t)
+	if type(t) ~= "table" then return false, "bad_type" end
 	if not game.is_host() then return false, "host_only" end
 	for key, rule in pairs(PRESSURE) do
 		local v = t[key]

@@ -2945,9 +2945,10 @@ function M.install()
 	end
 	-- The boot script ends every frame with the state machine's post_update, in every state.
 	wrap("StateMachine", "post_update", function(original, self, ...)
-		local r = pack(original(self, ...))
 		local boot = global("Boot")
-		if type(boot) == "table" and rawget(boot, "state_machine") == self then
+		if type(boot) ~= "table" or rawget(boot, "state_machine") ~= self then return original(self, ...) end
+		local r = pack(original(self, ...))
+		if rawget(boot, "state_machine") == self then
 			local p = obsidian.profiler
 			if p and p.measure then p.measure("menu: window and toasts", protected_frame) else protected_frame() end
 		end

@@ -592,6 +592,7 @@ M.LAYOUTS = 215
 -- ENVIRONMENTS, FACTIONS, TYPES and LOOKS, a difficulty from 1 to 15, and a layout from 1 to LAYOUTS.
 -- look and layout are random when left out. Reasons: bad_choice, look_not_here.
 function M.seed(choice)
+	if type(choice) ~= "table" then return false, "bad_choice" end
 	local settings = game.global("DifficultySettings")
 	if not settings then return false, "not_available" end
 	local function index(v, list)

@@ -86,6 +86,7 @@ function M.ping(pos)
 		return true
 	end
 	local x, y = map.to_map(pos, level)
+	if not x then return false, "bad_type" end
 	record.player_go:set("map_ping", { clamp(x), clamp(y) })
 	return true
 end

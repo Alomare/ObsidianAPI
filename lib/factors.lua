@@ -26,10 +26,13 @@ function M.add(kind, fn)
 end
 
 function M.remove(fn)
-	for _, list in pairs(lists) do
-		for i = #list, 1, -1 do
-			if list[i].fn == fn then table.remove(list, i) end
+	-- New lists: a function can take itself off while it is being asked.
+	for kind, list in pairs(lists) do
+		local kept = {}
+		for _, entry in ipairs(list) do
+			if entry.fn ~= fn then kept[#kept + 1] = entry end
 		end
+		lists[kind] = kept
 	end
 	return true
 end

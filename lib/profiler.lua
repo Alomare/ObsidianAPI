@@ -341,9 +341,10 @@ function M.install(menu)
 	local failed = false
 	local timed = p and p.measure or function(_, fn, ...) return fn(...) end
 	wrap("StateMachine", "post_update", function(original, self, ...)
-		local r = pack(original(self, ...))
 		local boot = global("Boot")
-		if type(boot) == "table" and rawget(boot, "state_machine") == self then
+		if type(boot) ~= "table" or rawget(boot, "state_machine") ~= self then return original(self, ...) end
+		local r = pack(original(self, ...))
+		if rawget(boot, "state_machine") == self then
 			local ok, err = pcall(timed, "profiler: panel", M.frame, menu)
 			if not ok and not failed then
 				failed = true

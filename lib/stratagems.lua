@@ -163,8 +163,8 @@ local function spawn_flare(s, pos, delay, owner, upgrade)
 	local st = game.state()
 	if not (game.in_mission() and st.entity_spawner) then return false, "not_in_mission" end
 	-- The game takes only a real vector, and a table leaves the flare nowhere.
-	local v3 = game.global("Vector3")
-	pos = v3(pos.x, pos.y, pos.z or 0)
+	pos = game.vector(pos)
+	if not pos then return false, "no_position" end
 	local flare = st.entity_spawner:spawn_entity(FLARE, pos, game.global("Quaternion").identity(), nil,
 		{ has_been_thrown = true, stratagem_id = s.id, extra_activation_time = delay, owner_unit = owner, upgrade_value = upgrade })
 	game.command(flare, "stratagem", "set_thrown_direction", game.box(game.global("Vector3")(0, 0, 0)))

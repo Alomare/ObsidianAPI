@@ -45,11 +45,13 @@ local function listen(list, fn)
 	return true
 end
 
-local function unlisten(list, fn)
-	for i = #list, 1, -1 do
-		if list[i].fn == fn then table.remove(list, i) end
+-- The list without fn: a new one, so a function can take itself off while its hit is going round.
+local function without(list, fn)
+	local kept = {}
+	for _, entry in ipairs(list) do
+		if entry.fn ~= fn then kept[#kept + 1] = entry end
 	end
-	return true
+	return kept
 end
 
 local function own_player(unit)
@@ -157,12 +159,18 @@ M.filter_slave_command = command(false)
 -- support_weapon when attacker_unit is a weapon in the player's inventory, else nil) and position (where
 -- it landed, { x, y, z }, when the hit says). Teammates and the player's own body count as victims too.
 function M.on_hit(fn) return listen(hit_list, fn) end
-function M.off_hit(fn) return unlisten(hit_list, fn) end
+function M.off_hit(fn)
+	hit_list = without(hit_list, fn)
+	return true
+end
 
 -- fn(unit, damage) for a hit that would kill a player of this machine. Answering true spares them: the
 -- hit leaves them 1 hitpoint, or a downed player where they were. The first true wins.
 function M.on_fatal(fn) return listen(fatal_list, fn) end
-function M.off_fatal(fn) return unlisten(fatal_list, fn) end
+function M.off_fatal(fn)
+	fatal_list = without(fatal_list, fn)
+	return true
+end
 
 function M.shield(original, unit, ...)
 	-- A shield is no part of the body: the factors of api.player.scale_damage leave it alone.
@@ -184,6 +192,7 @@ end
 -- t: players, enemies. A multiplier from 0 to 100; 1 or false leaves that side alone, and a side
 -- left out stays as it is.
 function M.scale(t)
+	if type(t) ~= "table" then return false, "bad_type" end
 	if not (usable(t.players) and usable(t.enemies)) then return false, "out_of_range" end
 	if t.players ~= nil then effects.set("damage_to_players", t.players ~= 1 and t.players) end
 	if t.enemies ~= nil then effects.set("damage_to_enemies", t.enemies ~= 1 and t.enemies) end

@@ -35,12 +35,24 @@ local capture = obsidian.module("lib/capture")
 local profiler = obsidian.module("lib/profiler")
 local bridge = obsidian.module("lib/bridge")
 
-local gear_failed, bots_failed, music_failed, arms_failed, wear_failed = false, false, false, false, false
-
 -- Each part of the frame runs through the loader's profiler (obsidian.profiler.measure), so the Script
 -- Profiler and its log say which part of this library costs. Without measuring it is a plain call.
 local measure = obsidian.profiler and obsidian.profiler.measure or function(_, fn, ...) return fn(...) end
 local last_state = nil
+
+-- One part of the frame. A part that fails doesn't stop the ones after it, and doesn't count as an error of
+-- this library: ten of those switch off a mod, and every mod on this one with it. Each different error is
+-- logged once per part.
+local told = {}
+local function part(name, fn, ...)
+	local ok, err = pcall(measure, "frame: " .. name, fn, ...)
+	if ok then return end
+	local line = name .. ": " .. tostring(err)
+	if not told[line] then
+		told[line] = true
+		obsidian.log(line)
+	end
+end
 
 -- The frame driver runs in any lobby (`always`), so the pause menu's Mod Settings, screenshots, the map,
 -- music and the lobby's shared values keep working where session mods stop. What can change the shared
@@ -50,63 +62,37 @@ obsidian.on_frame(function()
 	local dt = rawget(_G, "ENGINE_DT") or 0.016
 	local shared = not game.session_mode or obsidian.session.cleared() == true
 	if shared then
-		measure("frame: game", game.tick)
-		measure("frame: effects", effects.tick, dt)
-		measure("frame: enemies", enemies.tick)
+		part("game", game.tick)
+		part("effects", effects.tick, dt)
+		part("enemies", enemies.tick)
 	end
 	-- Joining the event delegate of a new state only listens; each listener keeps the gate of the mod
 	-- that asked (lib/events.lua).
-	pcall(measure, "frame: events", events.tick)
+	part("events", events.tick)
 	local st = game.state()
 	if st ~= last_state then
 		last_state = st
 		map.reset()
 	end
-	pcall(measure, "frame: mod settings", mod_settings.tick)
-	local ran, why = pcall(measure, "frame: mod settings rows", mod_settings.run_chosen)
-	if not ran then obsidian.log("mod_settings: " .. tostring(why)) end
+	part("mod settings", mod_settings.tick)
+	part("mod settings rows", mod_settings.run_chosen)
 	if shared then
-		pcall(measure, "frame: custom", custom.tick, dt)
-		pcall(measure, "frame: perks", feats.tick)
-		pcall(measure, "frame: world", world.tick)
+		part("custom", custom.tick, dt)
+		part("perks", feats.tick)
+		part("world", world.tick)
 	end
-	-- Who left the lobby, and the last values they shared, once a second.
 	-- Custom weapons' looks, on this machine's players and the others', in any lobby: they only draw.
-	ran, why = pcall(measure, "frame: weapons", arms.tick, dt)
-	if not ran and not arms_failed then
-		arms_failed = true
-		obsidian.log("weapons: " .. tostring(why))
-	end
-	ran, why = pcall(measure, "frame: cosmetics", wear.tick, dt)
-	if not ran and not wear_failed then
-		wear_failed = true
-		obsidian.log("cosmetics: " .. tostring(why))
-	end
-	ran, why = pcall(measure, "frame: lobby", lobby.tick, dt)
-	if not ran then obsidian.log("lobby: " .. tostring(why)) end
-	if shared then
-		-- Other machines' api.player.damage on this machine's players.
-		ran, why = pcall(measure, "frame: player", player.tick)
-		if not ran then obsidian.log("player damage: " .. tostring(why)) end
-	end
-	ran, why = pcall(measure, "frame: capture", capture.tick)
-	if not ran then obsidian.log("capture: " .. tostring(why)) end
-	local ok, err = pcall(measure, "frame: music", music.tick)
-	if not ok and not music_failed then
-		music_failed = true
-		obsidian.log("music: " .. tostring(err))
-	end
+	part("weapons", arms.tick, dt)
+	part("cosmetics", wear.tick, dt)
+	-- Who left the lobby, and the last values they shared, once a second.
+	part("lobby", lobby.tick, dt)
+	-- Other machines' api.player.damage on this machine's players.
+	if shared then part("player", player.tick) end
+	part("capture", capture.tick)
+	part("music", music.tick)
 	if game.session_mode and shared then
-		local ok, err = pcall(measure, "frame: drones", gear.tick)
-		if not ok and not gear_failed then
-			gear_failed = true
-			obsidian.log("drones: " .. tostring(err))
-		end
-		ok, err = pcall(measure, "frame: bots", bots.tick)
-		if not ok and not bots_failed then
-			bots_failed = true
-			obsidian.log("bots: " .. tostring(err))
-		end
+		part("drones", gear.tick)
+		part("bots", bots.tick)
 	end
 end, { always = true })
 

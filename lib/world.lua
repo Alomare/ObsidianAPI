@@ -207,7 +207,11 @@ end
 -- Where the frozen camera sits. pos is a Vector3, rotation a Quaternion, nil to leave it.
 function M.camera.place(pos, rotation)
 	if not effects.is_on("photo_mode") then return false, "not_photo_mode" end
-	if pos then camera():set_position(pos) end
+	if pos then
+		pos = game.vector(pos)
+		if not pos then return false, "bad_type" end
+		camera():set_position(pos)
+	end
 	if rotation then camera():set_rotation(rotation) end
 	return true
 end
@@ -416,9 +420,10 @@ end
 -- Where a point of the level is on the screen: pixels from the bottom left, as kits draw without a
 -- frame, and whether it's in view. pos: a vector or { x, y, z }.
 function M.to_screen(pos)
-	local cam, app, v3 = game.global("CameraManager"), game.global("Application"), game.global("Vector3")
+	local cam, app = game.global("CameraManager"), game.global("Application")
+	pos = game.vector(pos)
 	if not (cam and app and pos) then return nil end
-	local ok, s = pcall(cam.world_to_screen, cam, v3(pos.x, pos.y, pos.z or 0))
+	local ok, s = pcall(cam.world_to_screen, cam, pos)
 	if not ok or not s then return nil end
 	local w, h = app.resolution()
 	return s.x, s.y, s.z > 0 and s.x >= 0 and s.x <= w and s.y >= 0 and s.y <= h
@@ -427,7 +432,7 @@ end
 -- A position some metres in front of the avatar.
 function M.ahead(metres)
 	local unit = game.my_unit()
-	if not unit then return nil end
+	if not unit or type(metres) ~= "number" then return nil end
 	local units, q = game.global("Unit"), game.global("Quaternion")
 	return units.world_position(unit, 0) + q.forward(units.local_rotation(unit, 0)) * metres
 end
@@ -570,7 +575,7 @@ function M.explode(pos, power, radius)
 	local st = game.state()
 	if not (type(st) == "table" and st.explosion_manager and pos) then return false, "not_in_mission" end
 	pos = game.vector(pos)
-	if not pos then return false, "bad_type" end
+	if not pos or type(power) ~= "number" or type(radius) ~= "number" then return false, "bad_type" end
 	local unit = game.my_unit()
 	local info = { force = 10, center_radius = radius / 3, blast_radius = radius, center_power = power, blast_power = power / 2,
 		armorpiercing = false, ignore_shields = false, ignore_armor = false }
