@@ -123,6 +123,7 @@ local function check(def, s)
 	if def.model ~= nil and (type(def.model) ~= "string" or def.model == "") then return "bad_type" end
 	if def.icon ~= nil and type(def.icon) ~= "string" then return "bad_type" end
 	if def.icon_small ~= nil and type(def.icon_small) ~= "string" then return "bad_type" end
+	if def.icon_material ~= nil and (type(def.icon_material) ~= "string" or def.icon == nil) then return "bad_type" end
 	if not check_values(def.stats) or not check_values(def.attributes) then return "bad_type" end
 	return custom.bad_unlock(def.unlock)
 end
@@ -386,6 +387,8 @@ end
 --                has loaded in a mission ("equipment/wep_shotgun_01"); the base's look if nil
 --   icon         a weapon icon the menus and the HUD have ("wepicon_shotgun_01"); icon_small for the HUD's
 --                small one. The base's if nil
+--   icon_material  with icon: a material the mod ships in the boot bundle that holds the icon, as a
+--                custom stratagem's
 --   stats        the weapon's numbers over the base's, as its weapon_info fields: power, firerate,
 --                magazine_capacity, magazines, reload_duration, range, spread_max, ...
 --   attributes   the bars the menus show, as the game's attr_ fields (attr_power = 4)
@@ -398,6 +401,7 @@ function M.define(def)
 	local s = settings()
 	local why = check(def, s)
 	if why then return nil, why end
+	def = custom.with_art(def, "weapon")
 	if not s then
 		pending[#pending + 1] = clone(def)
 		return { name = def.name, pending = true }

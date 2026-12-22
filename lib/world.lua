@@ -437,9 +437,11 @@ end
 -- whatever glow and highlight the unit has. The unit has to be in a package the level has loaded: the
 -- engine stops the game for one it can't find (a mission's research samples, gameobjects/flare_01 and
 -- the enemies of a loaded faction are). pos: a vector or { x, y, z }. opts.scale: a size, 1 as made.
--- Answers a prop with :move(pos), :scale(size), :flow(event) and :remove(), or nil and a reason.
+-- Answers a prop with :move(pos), :attach(unit, node, opts), :detach(), :scale(size), :flow(event) and :remove(), or nil and a reason.
 local Prop = {}
 Prop.__index = Prop
+-- Props tied to a unit (Prop:attach), which go when it goes.
+local props = {}
 
 local function vector(pos)
 	if pos == nil then return nil end
@@ -498,6 +500,52 @@ function Prop:move(pos)
 	return true
 end
 
+-- Ties it to a unit, so it follows from then on: on the back of a Helldiver, over an enemy's head. node:
+-- the unit's node, by name or number (0, its place, when nil). opts: offset { x, y, z } in metres from the
+-- node, and turn { x, y, z } in degrees, both by the node's axes. The prop goes with its unit. Answers
+-- true, or false and "gone", "bad_type", "no_node" or "failed".
+function Prop:attach(unit, node, opts)
+	local U, W = game.global("Unit"), game.global("World")
+	if not self:alive() then return false, "gone" end
+	local ok, there = pcall(U.alive, unit)
+	if not (ok and there) then return false, "gone" end
+	opts = opts or {}
+	local v3 = game.global("Vector3")
+	local offset, turn = vector(opts.offset or { x = 0, y = 0, z = 0 }), vector(opts.turn or { x = 0, y = 0, z = 0 })
+	if not (offset and turn) then return false, "bad_type" end
+	local index = node or 0
+	if type(index) == "string" then
+		local has, yes = pcall(U.has_node, unit, index)
+		if not (has and yes) then return false, "no_node" end
+		index = U.node(unit, index)
+	elseif type(index) ~= "number" then
+		return false, "bad_type"
+	end
+	if self.on then pcall(W.unlink_unit, self.world, self.unit) end
+	self.on = nil
+	if not pcall(W.link_unit, self.world, self.unit, 0, unit, index) then return false, "failed" end
+	self.on = unit
+	local Q = game.global("Quaternion")
+	U.set_local_position(self.unit, 0, offset)
+	local r = Q.multiply(Q.multiply(Q(v3(0, 0, 1), math.rad(turn.z)), Q(v3(0, 1, 0), math.rad(turn.y))), Q(v3(1, 0, 0), math.rad(turn.x)))
+	U.set_local_rotation(self.unit, 0, r)
+	props[self] = true
+	return true
+end
+
+-- Lets go of the unit it's tied to. It stays where it is.
+function Prop:detach()
+	if not (self.on and self:alive()) then return false end
+	local U = game.global("Unit")
+	local pos, rot = U.world_position(self.unit, 0), U.world_rotation(self.unit, 0)
+	self.on = nil
+	props[self] = nil
+	if not pcall(game.global("World").unlink_unit, self.world, self.unit) then return false end
+	U.teleport_local_position(self.unit, 0, pos)
+	U.set_local_rotation(self.unit, 0, rot)
+	return true
+end
+
 function Prop:scale(size)
 	if type(size) ~= "number" or not self:alive() then return false end
 	game.global("Unit").set_local_scale(self.unit, 0, game.global("Vector3")(size, size, size))
@@ -513,7 +561,8 @@ end
 
 function Prop:remove()
 	if self:alive() then pcall(game.global("World").destroy_unit, self.world, self.unit) end
-	self.unit = nil
+	self.unit, self.on = nil, nil
+	props[self] = nil
 end
 
 -- An explosion at a position. The game's own manager does the damage and the push.
@@ -1656,6 +1705,13 @@ function M.tick()
 		for handle, a in pairs(attached) do
 			local ok, alive = pcall(U.alive, a.unit)
 			if not (ok and alive) or a.world ~= world then attached[handle] = nil end
+		end
+	end
+	if next(props) ~= nil then
+		local U = game.global("Unit")
+		for p in pairs(props) do
+			local ok, alive = pcall(U.alive, p.on)
+			if not (ok and alive) then p:remove() end
 		end
 	end
 	if held and held.state ~= st then

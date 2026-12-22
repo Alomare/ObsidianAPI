@@ -7,9 +7,15 @@ New, changed or removed capabilities, one line each, brief and direct. The secti
 - New: `api.player.scale_speed(fn)` and `api.player.scale_damage(fn)` change how fast a Helldiver moves and what a hit costs them, and work together across mods: all factors multiply. `api.player.unscale(fn)` stops one.
 - New: `api.cosmetics.worn_by(unit)` lists the helmet, armor and cape any player wears, custom ones included.
 - New: `bot:visit(unit, opts, on_done)` sends a bot to a unit and holds it still there for as long as a mod wants, and `api.bots.nearest(pos, radius, want)` finds the free bot closest to a place.
+- New: `api.events` has `on_weapon_fired` and `on_reload_started` for the weapon in hand.
+- New: `api.gear.give_magazines(count, slot, unit)` adds magazines to one weapon, and `api.gear.held(unit)` says which weapon a player holds.
+- New: `prop:attach(unit, node, opts)` ties a prop to a unit, so it follows that unit, and `prop:detach()` lets go.
+- New: Custom weapons and perks take `icon_material`, as custom stratagems do, for icons a mod ships.
+- New: `stats.num_uses = false` gives a custom stratagem unlimited uses.
 - Changed: The lists of the in-game window and of panels scroll smoothly, and the scroll bar follows the mouse without steps.
 - Fixed: Opening the Arsenal with a custom weapon, stratagem or perk made from a DLC item no longer closes the game.
 - Fixed: A custom item with its own unlock made from a DLC item stays locked until that unlock opens, also for players who have the DLC.
+- Fixed: Refilling ammunition no longer takes unlimited magazines away from a weapon that has them.
 - Fixed: `api.world.part_visible` works from client mods, as it only changes what this player sees.
 
 ## 1.60.0

@@ -216,7 +216,7 @@ return {
 		"flashlight", "time_of_day", "sun", "parts_of", "cape_of", "hidden", "detail", "planet_shading", "placement", "part_units", "part_hidden", "part_visible",
 		"arc", "attach_effect", "detach_effect", "pickups" }),
 	player = guard(player, { "lives" }),
-	gear = guard(gear),
+	gear = guard(gear, { "held", "weapons_of" }),
 	stratagems = guard(stratagems),
 	weapons = guard(arms, { "list", "get", "of", "is_unlocked", "parse" }),
 	perks = guard(feats, { "list", "get", "is_unlocked" }),

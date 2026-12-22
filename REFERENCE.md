@@ -434,6 +434,8 @@ end)
 | `on_damage_taken` | `unit`, `hit` | A unit lost health. `hit` has `damage`, `hit_zone`, `attacker_unit` and `owner_unit` |
 | `on_health_received` | `unit`, `amount` | A unit was healed. A full heal passes neither |
 | `on_add_to_stat` | `unit`, `stat`, `amount` | A statistic went up, such as `"stratagems_used"` or `"hits"`. This one comes often |
+| `on_weapon_fired` | `weapon`, `unit`, `slot` | This player's weapon in hand fired, once per shot, infinite ammunition included. A laser counts when its beam finds or loses a target |
+| `on_reload_started` | `weapon`, `unit`, `slot` | This player started to reload the weapon in hand |
 | `on_pause` | `paused` | The pause menu opened or closed |
 | `on_mission_end` | `stats`, `extra` | The end screens have the results |
 
@@ -527,6 +529,8 @@ Both ask for every Helldiver, all answers multiply, and `unscale(fn)` stops one.
 | `refill(unit)` | Fills every weapon. For beam weapons that means no heat |
 | `refill_grenades(unit)` | Fills grenades |
 | `refill_backpack()` | Fills the backpack's uses |
+| `give_magazines(count, slot, unit)` | Adds magazines to the weapon in a slot, or the one in hand, up to the most it carries |
+| `held(unit)` | The weapon in the player's hands: its unit, slot and path, or nothing |
 | `set_grenade(path)` | Changes the grenade type: `equipment/equipment_grenade_01`, `_incendiary`, `_stun` or `_smoke` |
 | `give_weapon(slot, path, upgrade, unit)` | Puts a weapon in `"primary_weapon"`, `"sidearm_weapon"` or `"support_weapon"`. The old one drops to the ground |
 | `weapons_of(owner)` | The weapons a player holds: `{ unit, component, slot, info }` |
@@ -678,11 +682,12 @@ Call `define` while your mod starts, in the main chunk. The game doesn't have it
 | `title` | Its name, as a string or a table by language: `en`, `fr`, `es`, `pt-BR` | Required |
 | `description` | The words under it in the Loadout screen | The base's |
 | `code` | The arrows, `"up"`, `"down"`, `"left"` and `"right"`, from 1 to 10 of them | The base's |
-| `icon` | An icon the HUD already has, as any stratagem's `icon` field names it | The base's |
+| `icon` | An icon the HUD already has, as any stratagem's `icon` field names it, or one of `icon_material` | The base's |
+| `icon_material` | With `icon`: a material the mod ships in the boot bundle that holds that icon | No material of its own |
 | `type` | `"supply"`, `"offensive"`, `"defensive"` or `"special"`, which sorts it in the Loadout screen | The base's |
 | `subtypes` | The game's tags, such as `{ "support_weapon", "weapon" }` | The base's |
 | `unit` | What it calls down. It has to be a unit every game has | The base's |
-| `stats` | Fields of the entry: `num_uses`, `cooldown_time`, `activation_time`, `despawn_time`, `patrol_alert_radius` and others the base has | The base's |
+| `stats` | Fields of the entry: `num_uses` (`false` for no limit, only the cooldown), `cooldown_time`, `activation_time`, `despawn_time`, `patrol_alert_radius` and others the base has | The base's |
 | `attributes` | The bars the Loadout screen shows, as the game's `attr_` fields | The base's |
 | `upgrades` | Its levels from Mk2 on. Each has `title`, `description`, `cost`, `stats`, `attributes`, `upgrade_attributes` and `icon` | The base's levels, named after yours ("Pitchfork Mk2") |
 | `after` | The name of a stratagem the Arsenal and the Loadout screen list it right after | With the stratagems of the same type, below |
@@ -784,6 +789,7 @@ api.weapons.define({
 | `title`, `description` | Its words: a string, or a table by language with `en` in it |
 | `model` | The unit drawn over the base's: one the mod ships (Minediver builds it from a model edited in Blender), or any unit the game has loaded in a mission, such as `"equipment/wep_shotgun_01"`, which is handy for a first test. The base's look when left out |
 | `icon`, `icon_small` | A weapon icon the menus and the HUD have. The base's when left out |
+| `icon_material` | With `icon`: a material the mod ships in the boot bundle that holds the icons, as a custom stratagem's |
 | `stats` | Its numbers over the base's, as the weapon's `weapon_info` fields: `power`, `firerate`, `magazine_capacity`, `magazines`, `reload_duration`, `range`, `spread_max` and the rest |
 | `attributes` | The bars the menus show, as the game's `attr_` fields |
 | `unlock` | As a custom stratagem's: `"base"`, `"free"`, `{ rank = n }` or `"manual"` |
@@ -839,7 +845,7 @@ api.perks.define({ name = "mymod_steady", base = "perk_cardio", title = "Steady 
   unlock = "manual" })
 ```
 
-`on_setup(ctx)` runs when the owner's Helldiver spawns with the perk, `on_update(ctx)` each frame after, `on_remove(ctx)` when it goes. `ctx.unit` is the Helldiver, `ctx.state` a table kept for the perk's life. They run only on the owner's machine, and only while session mods are on: elsewhere the perk is its base. Other machines always see and run the base. `list()`, `get(name)`, `unlock(name)`, `lock(name)` and `is_unlocked(name)` work as for weapons.
+`on_setup(ctx)` runs when the owner's Helldiver spawns with the perk, `on_update(ctx)` each frame after, `on_remove(ctx)` when it goes. `ctx.unit` is the Helldiver, `ctx.state` a table kept for the perk's life. `icon` names an icon the menus have, or one of the mod's own with `icon_material`, as a custom stratagem's. They run only on the owner's machine, and only while session mods are on: elsewhere the perk is its base. Other machines always see and run the base. `list()`, `get(name)`, `unlock(name)`, `lock(name)` and `is_unlocked(name)` work as for weapons.
 
 ## Enemies and missions
 
@@ -1063,6 +1069,8 @@ Drawing shows on this machine only. For other players to see it, send what to dr
 | Call | What it does |
 |---|---|
 | `move(pos)` | Moves it |
+| `attach(unit, node, opts)` | Ties it to a unit, so it follows: a hat on an enemy, a tank on a Helldiver's back. `node` is a node's name or number, `opts.offset` metres and `opts.turn` degrees along the axes of that node. It goes when the unit goes |
+| `detach()` | Lets go of the unit. It stays where it is |
 | `scale(size)` | Resizes it |
 | `flow(event)` | Runs one of the unit's own flow events, the way the game plays a unit's sounds and effects. `"on_picked_up"` on a research sample plays the pickup |
 | `alive()` | `false` once it's removed or the level is gone |

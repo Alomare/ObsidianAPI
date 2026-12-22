@@ -182,8 +182,10 @@ local function check_stats(stats, base)
 	if type(stats) ~= "table" then return false end
 	for k, v in pairs(stats) do
 		local kind = type(v)
-		if type(k) ~= "string" or OWN[k] or not (kind == "number" or kind == "boolean" or kind == "string") then return false end
-		if kind == "number" and (v ~= v or v < 0 or v > 100000) then return false end
+		-- num_uses = false: no limit, only the cooldown.
+		if k == "num_uses" and v == false then kind = type(base[k]) end
+		if type(k) ~= "string" or OWN[k] or not (kind == "number" or kind == "boolean" or kind == "string" or v == false) then return false end
+		if type(v) == "number" and (v ~= v or v < 0 or v > 100000) then return false end
 		if base[k] ~= nil and type(base[k]) ~= kind then return false end
 	end
 	return true
@@ -333,7 +335,7 @@ local make
 -- without one, so the base's is used. A gui that lists hud/hud and not the material can't draw the
 -- icon, and a name a gui doesn't have is assumed fatal: the material is taken before any gui is made
 -- for the icon, in the mod's main chunk, and kept for good.
-local function with_art(def)
+local function with_art(def, what)
 	if def.icon_material == nil then return def end
 	local ui = obsidian.ui
 	local ok = type(ui) == "table" and type(ui.art) == "function" and ui.art(def.icon, { path = def.icon_material }) == true
@@ -344,11 +346,12 @@ local function with_art(def)
 		end
 		return def
 	end
-	obsidian.log("custom stratagem " .. def.name .. ": no material " .. def.icon_material .. ", so the base's icon")
+	obsidian.log("custom " .. (what or "stratagem") .. " " .. def.name .. ": no material " .. def.icon_material .. ", so the base's icon")
 	local out = clone(def)
-	out.icon, out.icon_material = nil, nil
+	out.icon, out.icon_material, out.icon_small = nil, nil, nil
 	return out
 end
+M.with_art = with_art
 
 -- A gui's arguments with the art materials after hud/hud, each once; nil when it doesn't list hud/hud.
 local function gui_args(n, args)
@@ -1282,7 +1285,7 @@ end
 --                Every gui listing hud/hud lists it too. The base's icon when the deploy hasn't got it
 --   type         "supply", "offensive", "defensive" or "special"; subtypes, a list as the game's
 --   unit         what it calls down: a unit every game has; the base's if nil
---   stats        fields of the entry: num_uses, cooldown_time, activation_time, despawn_time, ...
+--   stats        fields of the entry: num_uses (false: no limit, only the cooldown), cooldown_time, activation_time, despawn_time, ...
 --   attributes   the bars the Loadout screen shows, as the game's attr_ fields
 --   upgrades     its levels, Mk2 and on: { title, description, cost, stats, attributes, upgrade_attributes,
 --                icon }; the base's, renamed, if nil
@@ -1338,6 +1341,7 @@ make = function(def, entry, s)
 	if def.subtypes then e.stratagem_subtypes = clone(def.subtypes) end
 	if def.attributes then e.attributes = clone(def.attributes) end
 	for k, v in pairs(def.stats or {}) do e[k] = v end
+	if e.num_uses == false then e.num_uses = nil end
 	if def.upgrades then
 		e.upgrades = {}
 		for i, u in ipairs(def.upgrades) do
@@ -1346,6 +1350,7 @@ make = function(def, entry, s)
 			local level = { cost = u.cost or from.cost or 2, upgrade_name = key, upgrade_description = name .. "_d_mk" .. (i + 1),
 				upgrade_icon = u.icon or from.upgrade_icon, attributes = clone(u.attributes), upgrade_attributes = clone(u.upgrade_attributes) }
 			for k, v in pairs(u.stats or {}) do level[k] = v end
+			if level.num_uses == false then level.num_uses = nil end
 			e.upgrades[i] = level
 			texts[key] = u.title or level_title(def.title, i + 1)
 			texts[level.upgrade_description] = u.description or def.description or ""

@@ -60,6 +60,16 @@ effects.define({ id = "instant_reload",
 	end,
 })
 
+-- The game's own command for a weapon's ammunition, each number kept to the weapon's limit by the game. It
+-- takes infinite_mags from the same data, so a weapon that has it keeps it here.
+local function set_ammo(weapon, data)
+	local ok, state = pcall(function() return aux().state_master_interface(weapon, "weapon") end)
+	data.infinite_mags = ok and type(state) == "table" and state.infinite_mags or nil
+	aux().queue_command_master_interface(weapon, "weapon", "set_ammo", data)
+	return true
+end
+M.set_ammo = set_ammo
+
 -- Fills every weapon. For beam weapons the rounds value is heat, so full means zero.
 function M.refill(unit)
 	if not unit then
@@ -73,11 +83,47 @@ function M.refill(unit)
 		local weapon = inv[slot]
 		if alive(weapon) and aux().has_interface(weapon, "weapon") then
 			local beam = aux().has_component(weapon, "beamweapon")
-			aux().queue_command_master_interface(weapon, "weapon", "set_ammo", { num_rounds = beam and 0 or 1000000, num_mags = 1000000 })
+			set_ammo(weapon, { num_rounds = beam and 0 or 1000000, num_mags = 1000000 })
 		end
 	end
 	game.command(unit, "inventory", "set_grenades", 2)
 	return true
+end
+
+-- Adds magazines to a weapon, up to the most it carries: a beam weapon's are its radiators. count: how
+-- many, 1 or more. slot: primary_weapon, sidearm_weapon or support_weapon, the weapon in hand when nil.
+-- unit: a player on this machine, the main one by default. Answers true, or false and "no_avatar",
+-- "no_weapon" or "bad_type".
+function M.give_magazines(count, slot, unit)
+	if type(count) ~= "number" or count ~= count or count < 1 then return false, "bad_type" end
+	local why
+	unit, why = my_unit(unit)
+	if not unit then return false, why end
+	local inv = inventory(unit)
+	if not inv then return false, "no_avatar" end
+	local known = slot == nil
+	for _, name in ipairs(WEAPON_SLOTS) do known = known or name == slot end
+	if not known then return false, "bad_type" end
+	local weapon = slot and inv[slot] or not slot and inv.current_weapon
+	if not (alive(weapon) and aux().has_interface(weapon, "weapon")) then return false, "no_weapon" end
+	local ok, state = pcall(aux().state_master_interface, weapon, "weapon")
+	if not (ok and type(state) == "table" and tonumber(state.num_mags)) then return false, "no_weapon" end
+	return set_ammo(weapon, { num_mags = state.num_mags + math.floor(count) })
+end
+
+-- The weapon in a player's hands: its unit, its slot (primary_weapon, sidearm_weapon or support_weapon)
+-- and its path, or nil. unit: a player on this machine, the main one by default.
+function M.held(unit)
+	unit = unit or game.my_unit()
+	local inv = unit and inventory(unit)
+	local weapon = inv and inv.current_weapon
+	if not alive(weapon) then return nil end
+	local held
+	for _, slot in ipairs(WEAPON_SLOTS) do
+		if inv[slot] == weapon then held = slot end
+	end
+	local ok, path = pcall(game.global("Unit").get_data, weapon, "unit_path")
+	return weapon, held, ok and path or nil
 end
 
 function M.refill_grenades(unit)
@@ -371,14 +417,14 @@ function M.refill_vehicle()
 	local v = vehicle()
 	if not v then return false, "no_vehicle" end
 	if aux().has_interface(v, "weapon") then
-		aux().queue_command_master_interface(v, "weapon", "set_ammo", { num_rounds = 1000000, num_mags = 1000000 })
+		set_ammo(v, { num_rounds = 1000000, num_mags = 1000000 })
 	end
 	game.command(v, "exosuit_inventory", "set_full_ammo")
 	-- Some vehicles carry their guns as units of their own, such as the arms of the second exosuit.
 	local seat = game.master(v, "seat")
 	for _, weapon in ipairs(seat and seat.seat_weapon_units or {}) do
 		if weapon ~= v and alive(weapon) and aux().owned(weapon) and aux().has_interface(weapon, "weapon") then
-			aux().queue_command_master_interface(weapon, "weapon", "set_ammo", { num_rounds = 1000000, num_mags = 1000000 })
+			set_ammo(weapon, { num_rounds = 1000000, num_mags = 1000000 })
 		end
 	end
 	return true

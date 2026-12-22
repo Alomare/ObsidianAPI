@@ -2083,8 +2083,7 @@ function Bot:add_ammo(slot, mags, rounds)
 	local data = {}
 	if tonumber(mags) then data.num_mags = (tonumber(ws.num_mags) or 0) + mags end
 	if tonumber(rounds) then data.num_rounds = (tonumber(ws.rounds) or 0) + rounds end
-	aux.queue_command_master_interface(w, "weapon", "set_ammo", data)
-	return true
+	return gear.set_ammo(w, data)
 end
 
 -- Whether a mod's only(enemy) picks the enemy. An error in it picks none, once in the log.

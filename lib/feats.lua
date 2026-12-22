@@ -68,6 +68,7 @@ local function check(def, L)
 	if type(def.base) ~= "string" or defs[def.base] then return "not_available" end
 	if not is_words(def.title) or (def.description ~= nil and not is_words(def.description, 600)) then return "bad_type" end
 	if def.icon ~= nil and type(def.icon) ~= "string" then return "bad_type" end
+	if def.icon_material ~= nil and (type(def.icon_material) ~= "string" or def.icon == nil) then return "bad_type" end
 	for _, k in ipairs(FUNCTIONS) do
 		if def[k] ~= nil and type(def[k]) ~= "function" then return "bad_type" end
 	end
@@ -183,7 +184,8 @@ end
 -- Makes a custom perk. def:
 --   name         its key, letters, digits and _ ("mymod_steady"); must be new
 --   base         a perk of the game's ("perk_cardio"): its effect runs too, and other players see it
---   title, description  its words; icon, an icon the menus have (the base's if nil)
+--   title, description  its words; icon, an icon the menus have (the base's if nil); icon_material, with
+--                icon: a material the mod ships in the boot bundle that holds it, as a custom stratagem's
 --   on_setup     function(ctx) when the owner's Helldiver spawns with it. ctx: unit, name, state (the
 --                perk's own table, kept until it's removed)
 --   on_update    function(ctx) each frame of the owner's game, ctx.dt the frame's seconds
@@ -195,6 +197,7 @@ function M.define(def)
 	local L, P = lists()
 	local why = check(def, L)
 	if why then return nil, why end
+	def = custom.with_art(def, "perk")
 	local entry = { def = clone(def), run = runner_of(def) }
 	for _, k in ipairs(FUNCTIONS) do entry.def[k] = def[k] end
 	if not L then
