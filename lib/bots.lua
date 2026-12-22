@@ -1614,7 +1614,7 @@ local function assign(dt)
 	local free = {}
 	for _, b in ipairs(M.list) do
 		local unit = b:unit()
-		if unit and (b.goals.auto_revive or b.goals.auto_heal) and not b.task and not b.job
+		if unit and (b.goals.auto_revive or b.goals.auto_heal) and (not b.task or b.task.kind == "visit") and not b.job
 			and not is_downed(unit) and not occupied(unit) and not vehicles.seat_of(unit) then
 			free[#free + 1] = { bot = b, unit = unit }
 		end
@@ -1774,6 +1774,43 @@ local function use_step(b, unit, t, f, dt)
 	t.interact = true
 end
 
+-- One frame of a visit: walking to the unit, then standing still at it, every button at rest, while the mod that
+-- sent the bot still wants it there.
+function P.visit_step(b, unit, t, f, dt)
+	local task = b.task
+	local target = task.unit
+	if not alive(target) then return end_task(b, false, "gone") end
+	if is_downed(unit) then return end_task(b, false, "downed") end
+	if b.fight_target and not task.brave then return end_task(b, false, "fight") end
+	local dx, dy, d = flat(unit, target)
+	if not task.there then
+		if task.time > task.limit then return end_task(b, false, "timeout") end
+		task.near = d <= task.reach + 1 and (task.near or 0) + dt or 0
+		t.fire_button, f.ax, f.ay = 0, 0, 0
+		if d > task.reach and task.near < 1 then
+			f.mx, f.my = direction({ x = dx, y = dy })
+			P.set_dest(f, unit, dx, dy)
+			return
+		end
+		f.mx, f.my, f.dest = 0, 0, nil
+		if not calm(unit) then return end
+		task.there = true
+		if task.arrive then
+			local ok, yes = pcall(task.arrive, b, target)
+			if not ok then obsidian.log("bots: visit: " .. tostring(yes)) end
+			if not ok or yes == false then return end_task(b, false, "refused") end
+		end
+	end
+	local ok, stay = true, false
+	if task.stay then ok, stay = pcall(task.stay, b, target) end
+	if not ok then obsidian.log("bots: visit: " .. tostring(stay)) end
+	if not ok or not stay then return end_task(b, true, "done") end
+	-- At rest, so nothing the bot does by itself (a reload, a turn of the aim) ends what it is there for.
+	t.fire_button, t.throw, t.reload_pressed, t.interact, t.melee, t.dodge_pressed = 0, 0, false, false, false, false
+	t.sprint_button, t.sprint_pressed = 0, false
+	f.mx, f.my, f.ax, f.ay, f.dest, f.still = 0, 0, 0, 0, nil, true
+end
+
 -- One frame of getting into a vehicle: walking to the seat's door, then asking for the seat standing
 -- calm, again after ENTER_WAIT while the bot isn't seated.
 local function vehicle_step(b, unit, t, f, dt)
@@ -1815,6 +1852,7 @@ local function task_step(b, unit, t, f, dt)
 	local task = b.task
 	task.time, task.wait = task.time + dt, task.wait - dt
 	if task.kind == "vehicle" then return vehicle_step(b, unit, t, f, dt) end
+	if task.kind == "visit" then return P.visit_step(b, unit, t, f, dt) end
 	if task.kind == "use" then return use_step(b, unit, t, f, dt) end
 	if task.kind == "operate" then return operate_step(b, unit, t, f, dt) end
 	if task.kind == "deliver" then return deliver_step(b, unit, t, f, dt) end
@@ -3234,6 +3272,29 @@ function M.all()
 	return out
 end
 
+-- The free bot nearest to a position, or to the player, within radius (15 metres), and the metres to it; nil without
+-- one. Free: standing, not in a seat or at a terminal, not fighting, and with no job of any kind. want: fn(bot),
+-- true for the bots to look at, or nil for all.
+function M.nearest(pos, radius, want)
+	local units = game.global("Unit")
+	if not pos then
+		local me = game.my_unit()
+		if not me then return nil end
+		pos = units.world_position(me, 0)
+	end
+	local best, best_d = nil, tonumber(radius) or 15
+	for _, b in ipairs(M.list) do
+		local unit = b:unit()
+		if unit and not (b.task or b.job or b.leap or b.leaving or b.fight_target) and not dead_unit(unit) and not is_downed(unit)
+			and not occupied(unit) and not vehicles.seat_of(unit) then
+			local at = units.world_position(unit, 0)
+			local d = math.sqrt((at.x - pos.x) ^ 2 + (at.y - pos.y) ^ 2)
+			if d <= best_d and (not want or want(b) == true) then best, best_d = b, d end
+		end
+	end
+	return best, best and best_d or nil
+end
+
 function M.remove_all()
 	for _, b in ipairs(M.all()) do b:remove() end
 end
@@ -3619,6 +3680,41 @@ function Bot:use(unit, opts, on_done)
 	if not ok then return false, why end
 	if not alive(unit) or unit == me then return false, "no_target" end
 	start_use(self, "use", unit, opts, on_done)
+	return true
+end
+
+-- Sends the bot to a unit to do something there that only the mod knows: join a teammate's emote, stand guard at a
+-- thing. It walks within reach, stops, and stands still with every button at rest for as long as stay answers true.
+-- opts, all optional: reach, the metres from the unit it stops at (1.2); time, the seconds before it gives up on the
+-- way (20); arrive, fn(bot, unit) once it stands there, false to call it off; stay, fn(bot, unit) each frame, true
+-- while the bot has to stand still; brave, true to go on with an enemy about. on_done(ok, reason) hears how it
+-- ended: true and "done", or false and "gone", "downed", "fight" (an enemy the bot fights came up), "refused"
+-- (arrive said no or failed), "timeout", "cancelled" or "no_avatar". Answers true once started, or false and a
+-- reason, as use does. A bot that helps teammates up by itself leaves a visit for one who is down.
+function Bot:visit(unit, opts, on_done)
+	if type(opts) == "function" and on_done == nil then opts, on_done = nil, opts end
+	local me = self:unit()
+	local ok, why = can_start(self, me)
+	if not ok then return false, why end
+	if not alive(unit) or unit == me then return false, "no_target" end
+	local task = start_use(self, "visit", unit, opts, on_done)
+	opts = type(opts) == "table" and opts or {}
+	task.arrive = type(opts.arrive) == "function" and opts.arrive or nil
+	task.stay = type(opts.stay) == "function" and opts.stay or nil
+	task.brave = opts.brave == true
+	return true
+end
+
+-- The unit the bot visits (visit), and whether it is there yet, or false.
+function Bot:visiting()
+	if not (self.task and self.task.kind == "visit") then return false end
+	return self.task.unit, self.task.there == true
+end
+
+-- Ends a visit.
+function Bot:cancel_visit()
+	if not (self.task and self.task.kind == "visit") then return false end
+	end_task(self, false, "cancelled")
 	return true
 end
 
@@ -4798,7 +4894,7 @@ local function drive(b, unit, dt)
 		if b.manner and not b.job and not b.task then P.spread_out(b, unit, here, f, dt) end
 		if b.nav and not b.leap then P.nav_step(b, here, f, dt) end
 		f.mx, f.my = unstick(b, here, f.mx, f.my, dt)
-		if b.manner then P.ease(b, f, dt) end
+		if b.manner and not f.still then P.ease(b, f, dt) end
 		-- Last of everything that sets the walk: the guard sees the very stick the game will read.
 		if b.nav and not b.leap then P.guard_step(b, unit, here, f) end
 		if b.manner then P.sprint_step(b, unit, f, t) end

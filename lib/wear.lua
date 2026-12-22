@@ -311,6 +311,19 @@ function M.worn()
 	return out
 end
 
+-- What a Helldiver wears, any player's: { helmet = name, body = name, cape = name }, custom cosmetics by their
+-- names where this machine knows them. nil without a Helldiver.
+function M.worn_by(unit)
+	local C, aux = settings(), game.global("EntityAux")
+	if not (unit and C and aux and game.global("Unit").alive(unit) and aux.has_component(unit, "customization")) then return nil end
+	local state, names, out = aux.state(unit, "customization"), drawn_for[unit], {}
+	for _, slot in ipairs(SLOTS) do
+		local item = state and C[slot][local_index(slot, state[slot], names)]
+		out[slot] = item and item.name
+	end
+	return out
+end
+
 M.unlock, M.lock, M.is_unlocked = custom.unlock, custom.lock, custom.is_unlocked
 
 function M.install()

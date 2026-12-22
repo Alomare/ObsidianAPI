@@ -5,6 +5,8 @@ New, changed or removed capabilities, one line each, brief and direct. The secti
 ## Next
 
 - New: `api.player.scale_speed(fn)` and `api.player.scale_damage(fn)` change how fast a Helldiver moves and what a hit costs them, and work together across mods: all factors multiply. `api.player.unscale(fn)` stops one.
+- New: `api.cosmetics.worn_by(unit)` lists the helmet, armor and cape any player wears, custom ones included.
+- New: `bot:visit(unit, opts, on_done)` sends a bot to a unit and holds it still there for as long as a mod wants, and `api.bots.nearest(pos, radius, want)` finds the free bot closest to a place.
 - Changed: The lists of the in-game window and of panels scroll smoothly, and the scroll bar follows the mouse without steps.
 - Fixed: Opening the Arsenal with a custom weapon, stratagem or perk made from a DLC item no longer closes the game.
 - Fixed: A custom item with its own unlock made from a DLC item stays locked until that unlock opens, also for players who have the DLC.
