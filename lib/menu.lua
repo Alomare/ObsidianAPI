@@ -758,7 +758,7 @@ local function begin_filter(frame)
 	M.field = { text = frame.filter or "", state = {}, max = 24, prompt = word("menu_filter"),
 		change = function(text)
 			frame.filter = text
-			frame.selected, frame.top, frame.follow = 1, 1, true
+			frame.selected, frame.top, frame.at, frame.follow = 1, 1, nil, true
 			settle(frame, rows(frame))
 		end,
 		done = function() end }
@@ -1519,13 +1519,34 @@ local function draw_reset(frame, row, right, mx, my)
 	M.kit:glyph("reset", right - RESET_SIZE, row.y + (ROW_H - RESET_SIZE) / 2, RESET_SIZE, c)
 end
 
+-- frame.top is the first row the list goes to, and frame.at the place it's drawn at, which glides there.
+-- A jump longer than a page starts a page away, so it never takes longer than a short one. A loader
+-- whose kit can't clip moves by whole rows.
+function M.scroll_list(frame, list, shown)
+	if frame.follow then
+		if frame.selected < frame.top then frame.top = frame.selected end
+		if frame.selected >= frame.top + shown then frame.top = frame.selected - shown + 1 end
+	end
+	local last = math.max(1, #list - shown + 1)
+	frame.top = math.max(1, math.min(frame.top, last))
+	local at, dragged = frame.at, M.drag and M.drag.kind == "scroll"
+	if not at or not M.kit.clip then
+		at = frame.top
+	elseif not dragged then
+		at = math.max(frame.top - shown, math.min(at, frame.top + shown))
+		at = at + (frame.top - at) * (1 - math.exp(-(M.dt or 0) * M.GLIDE))
+		if math.abs(frame.top - at) < 0.02 then at = frame.top end
+	end
+	frame.at, frame.follow = math.max(1, math.min(at, last)), false
+end
+
 local function draw_scroll(frame, list, shown, right, top, mx, my)
 	if #list <= shown then return end
 	local kit, track_h = M.kit, shown * ROW_H
 	local track_x, track_y = right - TRACK_W - 4, top - track_h
 	local thumb = math.max(ROW_H, math.floor(track_h * shown / #list))
 	local span = #list - shown
-	local thumb_y = track_y + track_h - thumb - math.floor((track_h - thumb) * (frame.top - 1) / span)
+	local thumb_y = track_y + track_h - thumb - math.floor((track_h - thumb) * (frame.at - 1) / span)
 	M.hits.track = { x = track_x - 3, y = track_y, w = TRACK_W + 6, h = track_h, thumb = thumb, span = span }
 	local lit = inside(M.hits.track, mx, my) or (M.drag and M.drag.kind == "scroll")
 	kit:layer(LAYER_BACK + 2)
@@ -1661,6 +1682,8 @@ end
 -- The share of a row the name takes. The rest, past the reset column, is the value column: every row's
 -- value, button or switch sits in that column, so they line up down the page.
 M.LABEL_SHARE = 0.7
+-- How fast a list glides to its place, per second: most of the way in a tenth of one.
+M.GLIDE = 22
 
 -- Where the value column of a row runs, between the names and the reset column: its left edge and width.
 function M.value_column(text_left, control_right)
@@ -1671,12 +1694,14 @@ end
 
 local function draw_rows(frame, list, shown, left, right, top, mx, my)
 	local kit, hits = M.kit, M.hits
+	local first = math.floor(frame.at)
+	local past = frame.at - first
 	local row_right = right - PAD - TRACK_W
 	local control_right = any_resettable(list) and row_right - RESET_W or row_right
 	local text_left = left + INDENT
 	local value_left, value_w = M.value_column(text_left, control_right)
-	local y = top
-	for i = frame.top, math.min(#list, frame.top + shown - 1) do
+	local y = top + past * ROW_H
+	for i = first, math.min(#list, first + shown - (past > 0 and 0 or 1)) do
 		y = y - ROW_H
 		local it = list[i]
 		local row = { x = left, y = y, w = right - left - TRACK_W - 8, h = ROW_H, it = it, index = i }
@@ -1722,6 +1747,31 @@ local function draw_rows(frame, list, shown, left, right, top, mx, my)
 	end
 end
 
+-- The list, cut at its edges while it glides, and the scroll bar. The mouse finds no row past the edges.
+function M.draw_list(frame, list, shown, left, right, top, mx, my)
+	M.scroll_list(frame, list, shown)
+	local h = shown * ROW_H
+	M.hits.list = { x = left, y = top - h, w = right - left, h = h }
+	if frame.at == frame.top then
+		draw_rows(frame, list, shown, left, right, top, mx, my)
+	else
+		local rx, ry = mx, my
+		if not inside(M.hits.list, mx, my) then rx, ry = -1e9, -1e9 end
+		M.kit:clip(left, top - h, right - left, h, function()
+			draw_rows(frame, list, shown, left, right, top, rx, ry)
+		end)
+	end
+	draw_scroll(frame, list, shown, right, top, mx, my)
+end
+
+function M.row_at(x, y)
+	local hits = M.hits
+	if not inside(hits.list, x, y) then return nil end
+	for _, row in ipairs(hits.rows) do
+		if inside(row, x, y) then return row end
+	end
+end
+
 local function draw_page(win, bottom, mx, my)
 	local kit, hits = M.kit, M.hits
 	local left, right, top = win.x + win.nav, win.x + win.w, win.top - TITLE_H
@@ -1750,14 +1800,7 @@ local function draw_page(win, bottom, mx, my)
 
 	local view = head_y - (bottom + win.foot) - 4
 	local shown = math.max(1, math.floor(view / ROW_H))
-	if frame.follow then
-		if frame.selected < frame.top then frame.top = frame.selected end
-		if frame.selected >= frame.top + shown then frame.top = frame.selected - shown + 1 end
-		frame.follow = false
-	end
-	frame.top = math.max(1, math.min(frame.top, #list - shown + 1))
-	draw_rows(frame, list, shown, left, right, head_y - 2, mx, my)
-	draw_scroll(frame, list, shown, right, head_y - 2, mx, my)
+	M.draw_list(frame, list, shown, left, right, head_y - 2, mx, my)
 	draw_foot(frame, list, shown, left, right, bottom)
 end
 
@@ -1833,7 +1876,8 @@ local function scroll_to(frame, y)
 	local room = track.h - track.thumb
 	if room <= 0 then return end
 	local at = (track.y + track.h - track.thumb / 2 - y) / room
-	frame.top = 1 + math.floor(math.max(0, math.min(at, 1)) * track.span + 0.5)
+	frame.at = 1 + math.max(0, math.min(at, 1)) * track.span
+	frame.top = math.floor(frame.at + 0.5)
 end
 
 -- A slider's value where the mouse is along its bar, on its steps.
@@ -1904,9 +1948,8 @@ local function press(frame, x, y)
 				return open_root(area.root)
 			end
 		end
-		for _, row in ipairs(hits.rows) do
-			if inside(row, x, y) then return click_row(frame, row, x, y) end
-		end
+		local row = M.row_at(x, y)
+		if row then return click_row(frame, row, x, y) end
 	end
 end
 
@@ -1977,11 +2020,8 @@ local function mouse_input(dt)
 	end
 	-- Only a moving mouse selects, so a resting cursor doesn't fight the keys.
 	if moved then
-		for _, row in ipairs(M.hits.rows) do
-			if selectable(row.it) and inside(row, m.x, m.y) then
-				frame.selected, M.nav = row.index, false
-			end
-		end
+		local row = M.row_at(m.x, m.y)
+		if row and selectable(row.it) then frame.selected, M.nav = row.index, false end
 	end
 	if m.right then
 		go_back(frame, close_after_click)
@@ -2659,14 +2699,7 @@ function P.draw_panel_body(p, box)
 	end
 	local view = top - (bottom + p.foot) - 4
 	local shown = math.max(1, math.floor(view / ROW_H))
-	if frame.follow then
-		if frame.selected < frame.top then frame.top = frame.selected end
-		if frame.selected >= frame.top + shown then frame.top = frame.selected - shown + 1 end
-		frame.follow = false
-	end
-	frame.top = math.max(1, math.min(frame.top, #list - shown + 1))
-	draw_rows(frame, list, shown, left, right, top - 4, mx, my)
-	draw_scroll(frame, list, shown, right, top - 4, mx, my)
+	M.draw_list(frame, list, shown, left, right, top - 4, mx, my)
 	P.draw_panel_foot(p, frame, list, shown, left, right, bottom, mx, my)
 	P.draw_panel_grip(p, box, mx, my)
 end
@@ -2724,9 +2757,8 @@ function P.press_panel(p, frame, m)
 		for _, area in ipairs(hits.tabs or {}) do
 			if inside(area, x, y) then return P.open_tab(p, area.tab) end
 		end
-		for _, row in ipairs(hits.rows) do
-			if inside(row, x, y) then return click_row(frame, row, x, y) end
-		end
+		local row = M.row_at(x, y)
+		if row then return click_row(frame, row, x, y) end
 	end
 end
 
@@ -2794,9 +2826,8 @@ function M.panel_mouse(m, moved, dt)
 		frame.top = frame.top + WHEEL_ROWS
 	end
 	if moved then
-		for _, row in ipairs(M.hits.rows) do
-			if selectable(row.it) and inside(row, m.x, m.y) then frame.selected = row.index end
-		end
+		local row = M.row_at(m.x, m.y)
+		if row and selectable(row.it) then frame.selected = row.index end
 	end
 	if m.left then P.press_panel(p, frame, m) end
 end
@@ -2865,7 +2896,7 @@ function M.frame()
 	local script = global("Script")
 	local vectors, quaternions, matrices = script.temp_count()
 	local dt = global("ENGINE_DT") or 0
-	M.clock = (M.clock or 0) + dt
+	M.clock, M.dt = (M.clock or 0) + dt, dt
 	if M.panel_on then P.panel_frame(dt) end
 	if M.shown then
 		hold_focus()
