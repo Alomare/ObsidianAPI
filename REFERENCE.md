@@ -503,6 +503,15 @@ Health belongs to whoever owns the body, so all of this works on a client too. A
 
 Movement itself is a set of effects: `speed`, `sprint_speed`, `acceleration`, `noclip`, `infinite_stamina` and more. [Changes and effects](#every-effect) lists them.
 
+An effect holds one value for every mod. For a bonus that should add to what other mods do, such as armor that slows its wearer, give a factor instead:
+
+```lua
+api.player.scale_speed(function(unit) if wears_heavy(unit) then return 0.9 end end)
+api.player.scale_damage(function(unit) if wears_heavy(unit) then return 0.85 end end)
+```
+
+Both ask for every Helldiver, all answers multiply, and `unscale(fn)` stops one. They need a session mod.
+
 ### Looks
 
 | Call | What it does |
@@ -2547,8 +2556,12 @@ The in-game window that F6 opens: a folder per mod down the left with that mod's
 - `api.menu.toast(text, seconds)`: A short message at the top left of the screen, or beside the window while it's open.
 - `api.menu.add(title, build, opts)`
 - `api.menu.scroll_offset(over, clock)`
+- `api.menu.scroll_list(frame, list, shown)`: frame.top is the first row the list goes to, and frame.at the place it's drawn at, which glides there. A jump longer than a page starts a page away, so it never takes longer than a short one. A loader whose kit can't clip moves by whole rows.
 - `api.menu.LABEL_SHARE`: The share of a row the name takes. The rest, past the reset column, is the value column: every row's value, button or switch sits in that column, so they line up down the page.
+- `api.menu.GLIDE`: How fast a list glides to its place, per second: most of the way in a tenth of one.
 - `api.menu.value_column(text_left, control_right)`: Where the value column of a row runs, between the names and the reset column: its left edge and width.
+- `api.menu.draw_list(frame, list, shown, left, right, top, mx, my)`: The list, cut at its edges while it glides, and the scroll bar. The mouse finds no row past the edges.
+- `api.menu.row_at(x, y)`
 - `panel:open(tab)`: Opens the panel on a tab, closing the F6 window and any other panel. false while a panel can't open (as the window can't: logos, cutscenes, screen changes, the chat typing).
 - `panel:close()`: Closes the panel, gives the game the input and the cursor back, and calls on_close. A hidden cursor (set_cursor_hidden) comes back for the next open.
 - `panel:is_open()`
@@ -2680,6 +2693,9 @@ The local player: staying alive, moving, getting around, looking the part. Avata
 - `api.player.respawn()`
 - `api.player.heal_everyone()`: Helping teammates goes through the owner, with the game's own requests.
 - `api.player.revive_everyone()`
+- `api.player.scale_speed(fn)`: Damage to any Helldiver. A hit on a Helldiver is worked out on the machine that plays the body, so a teammate's goes there: through the lobby's member data, under one key of this library's own, and that machine's copy of the API lands it on its player (M.tick). Each request carries the mission and a number; a machine's first look at another's requests in a mission only notes where they are, and a machine starts each mission with an empty list, so nothing from before lands twice or late. fn(unit) answers how fast a Helldiver moves: 1.1 for 10% faster, 1 or nil for no change. Asked every frame for each Helldiver this machine runs, the bots among them, so keep it quick. It covers every way of moving: walking, sprinting, prone, aiming. All functions multiply, on top of the speed effect.
+- `api.player.scale_damage(fn)`: fn(unit) answers what a hit costs a Helldiver, after armor: 0.9 for 10% less, 1 or nil for no change. All functions multiply, with api.combat.scale too. Each machine works out hits on the others' Helldivers as well, and the lowest count stands, so answer the same on every machine: from what a player wears, say.
+- `api.player.unscale(fn)`: Stops a function given to scale_speed or scale_damage.
 - `api.player.damage(unit, power, opts)`: A hit on any Helldiver, a teammate on another machine included, which lands on the machine that plays the body a moment later. unit: any player's body. power: as a hit's, 0 to 10000. opts.through_armor: no armor stops it. opts.statuses: status templates that go with it. opts.owner: the unit the hit comes from, such as an enemy, for this machine's own players. Answers true once the hit is landed or on its way.
 - `api.player.lives()`
 - `api.player.set_lives(n)`: Only through the game's setter: the value is under the tamper check. Lives count only alone.

@@ -4,6 +4,7 @@
 -- lobby should use the same numbers.
 local game = obsidian.module("lib/game")
 local effects = obsidian.module("lib/effects")
+local factors = obsidian.module("lib/factors")
 
 local M = {}
 
@@ -17,7 +18,10 @@ effects.define({ id = "damage_to_enemies", remove = nothing })
 
 local function scale_of(unit)
 	local aux = game.global("EntityAux")
-	if aux.has_component(unit, "character") then return effects.get("damage_to_players") end
+	if aux.has_component(unit, "character") then
+		local scale = (effects.get("damage_to_players") or 1) * factors.of("damage", unit)
+		return scale ~= 1 and scale
+	end
 	if aux.has_component(unit, "enemy") then return effects.get("damage_to_enemies") end
 	return false
 end
@@ -161,7 +165,10 @@ function M.on_fatal(fn) return listen(fatal_list, fn) end
 function M.off_fatal(fn) return unlisten(fatal_list, fn) end
 
 function M.shield(original, unit, ...)
-	local scale = scale_of(unit)
+	-- A shield is no part of the body: the factors of api.player.scale_damage leave it alone.
+	local aux = game.global("EntityAux")
+	local scale
+	if aux.has_component(unit, "character") then scale = effects.get("damage_to_players") else scale = scale_of(unit) end
 	if not scale then return original(unit, ...) end
 	local damage, broken, extra = original(unit, ...)
 	if damage <= 0 then return damage, broken, extra end

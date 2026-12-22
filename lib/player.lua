@@ -3,6 +3,7 @@
 local game = obsidian.module("lib/game")
 local effects = obsidian.module("lib/effects")
 local world = obsidian.module("lib/world")
+local factors = obsidian.module("lib/factors")
 
 local M = {}
 
@@ -491,6 +492,19 @@ end
 -- that machine's copy of the API lands it on its player (M.tick). Each request carries the mission
 -- and a number; a machine's first look at another's requests in a mission only notes where they are,
 -- and a machine starts each mission with an empty list, so nothing from before lands twice or late.
+-- fn(unit) answers how fast a Helldiver moves: 1.1 for 10% faster, 1 or nil for no change. Asked every
+-- frame for each Helldiver this machine runs, the bots among them, so keep it quick. It covers every way of
+-- moving: walking, sprinting, prone, aiming. All functions multiply, on top of the speed effect.
+function M.scale_speed(fn) return factors.add("speed", fn) end
+
+-- fn(unit) answers what a hit costs a Helldiver, after armor: 0.9 for 10% less, 1 or nil for no change. All
+-- functions multiply, with api.combat.scale too. Each machine works out hits on the others' Helldivers as
+-- well, and the lowest count stands, so answer the same on every machine: from what a player wears, say.
+function M.scale_damage(fn) return factors.add("damage", fn) end
+
+-- Stops a function given to scale_speed or scale_damage.
+function M.unscale(fn) return factors.remove(fn) end
+
 local DAMAGE_KEY = "obsidian.api:player_damage"
 local DAMAGE_KEPT = 4
 local DAMAGE_SHARED_MAX = 200

@@ -184,6 +184,7 @@ if game.session_mode then
 	end)
 
 	obsidian.hook("ShieldComponent", "calculate_damage", combat.shield)
+	obsidian.hook("MoverComponent", "update_masters", obsidian.module("lib/factors").movers)
 
 	obsidian.hook("StratagemsDisabledAreaComponent", "is_unit_inside_any_area", function(original, ...)
 		if effects.is_on("ignore_jammers") then return false end

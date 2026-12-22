@@ -28,6 +28,7 @@
   "modules": [
     "lib/game.lua",
     "lib/effects.lua",
+    "lib/factors.lua",
     "lib/edits.lua",
     "lib/console.lua",
     "lib/data.lua",
