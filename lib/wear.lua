@@ -121,6 +121,12 @@ local function check(def, s)
 	if type(def.base) ~= "string" or defs[def.base] then return "not_available" end
 	if not is_words(def.title) or (def.description ~= nil and not is_words(def.description, 600)) then return "bad_type" end
 	if not good_model(def.model) then return "bad_type" end
+	if def.with_helmet ~= nil then
+		if type(def.with_helmet) ~= "table" then return "bad_type" end
+		for name, model in pairs(def.with_helmet) do
+			if type(name) ~= "string" or not good_model(model) then return "bad_type" end
+		end
+	end
 	if def.passive ~= nil then return "not_available" end -- kept for later: armour passives
 	return custom.bad_unlock(def.unlock)
 end
@@ -227,6 +233,7 @@ end
 local function make(def, s)
 	local slot, base, base_index = find_base(s, def.base)
 	if not slot then return nil, "not_available" end
+	if def.with_helmet and slot ~= "body" then return nil, "bad_type" end
 	local e = clone(base)
 	e.name = def.name
 	texts[def.name] = def.title
@@ -246,7 +253,8 @@ local function make(def, s)
 	local list = s[slot]
 	local index = #list + 1
 	list[index] = e
-	local record = { name = def.name, base = def.base, slot = slot, index = index, base_index = base_index, unlock = def.unlock }
+	local record = { name = def.name, base = def.base, slot = slot, index = index, base_index = base_index, unlock = def.unlock,
+		entry = e, with_helmet = clone(def.with_helmet) }
 	defs[def.name] = record
 	by_index[slot][index] = record
 	order[#order + 1] = record
@@ -274,6 +282,8 @@ end
 --   model        the unit it spawns: for a helmet or cape a path, for armour { male = path, female = path }
 --                or one path for both. A mod's own (built with Minediver) or any the game has. The base's
 --                if nil
+--   with_helmet  armour only: other models for when it's worn with certain helmets, by their names, such as one
+--                with a hose that joins them: { mymod_mask = { male = path, female = path } }
 --   unlock       "base" (with its base, as when nil), "free", { rank = n } or "manual" (once
 --                api.cosmetics.unlock(name) is called), as a custom stratagem's
 -- Answers { name, slot, index }, or nil and a reason. Before the game has its lists, as in a mod's main
@@ -324,7 +334,29 @@ function M.worn_by(unit)
 	return out
 end
 
-M.unlock, M.lock, M.is_unlocked = custom.unlock, custom.lock, custom.is_unlocked
+M.unlock, M.lock, M.is_unlocked, M.set_unlock = custom.unlock, custom.lock, custom.is_unlocked, custom.set_unlock
+
+-- The body model of an armour that goes by the helmet, for one draw: answers what undoes it, or nil. fitted: the
+-- helmet's model each Helldiver last had, as the game draws a body anew only when the armour or the gender changes.
+local fitted = setmetatable({}, { __mode = "k" })
+local function fit(state, unit)
+	local def = by_index.body[state.body]
+	if not (def and def.with_helmet) then
+		fitted[unit] = nil
+		return nil
+	end
+	local C = settings()
+	local helmet, gender = C.helmet[state.helmet], type(C.gender) == "table" and C.gender[state.gender]
+	local model = helmet and def.with_helmet[helmet.name]
+	local path = type(model) == "table" and gender and model[gender.name] or (type(model) == "string" and model) or nil
+	if (fitted[unit] or false) ~= (path or false) and state.last_body == state.body then state.last_body = nil end
+	fitted[unit] = path
+	local looks = path and gender and def.entry[gender.name]
+	if type(looks) ~= "table" then return nil end
+	local before = looks.unit_path
+	looks.unit_path = path
+	return function() looks.unit_path = before end
+end
 
 function M.install()
 	if installed.hooks then return end
@@ -351,7 +383,12 @@ function M.install()
 				if i ~= nil then state[slot] = local_index(slot, i, names) end
 			end
 		end
-		return original(self, state, unit, ...)
+		local undo = unit ~= nil and type(state) == "table" and #order > 0 and fit(state, unit) or nil
+		if not undo then return original(self, state, unit, ...) end
+		local r = pack(pcall(original, self, state, unit, ...))
+		undo()
+		if not r[1] then error(r[2], 0) end
+		return unpack(r, 2, r.n)
 	end)
 end
 

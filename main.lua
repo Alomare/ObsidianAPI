@@ -26,6 +26,7 @@ local bots = obsidian.module("lib/bots")
 local nav = obsidian.module("lib/nav")
 local brain = obsidian.module("lib/brain")
 local mod_settings = obsidian.module("lib/mod_settings")
+local units = obsidian.module("lib/units")
 local custom = obsidian.module("lib/custom")
 local arms = obsidian.module("lib/arms")
 local wear = obsidian.module("lib/wear")
@@ -108,7 +109,7 @@ profiler.install(menu)
 -- that isn't public, with this library's own modules. Galactic War and leaderboard results stay home.
 bridge.install({
 	game = game, effects = effects, edits = edits, console = console, data = data, catalog = catalog, world = world,
-	player = player, gear = gear, stratagems = stratagems, weapons = arms, perks = feats, cosmetics = wear,
+	player = player, gear = gear, stratagems = stratagems, units = units, weapons = arms, perks = feats, cosmetics = wear,
 	enemies = enemies, mission = mission, progress = progress, events = events, combat = combat,
 	vehicles = vehicles, lobby = lobby, ui = ui, map = map, bots = bots, nav = nav, brain = brain, audio = audio,
 	music = music, mod_settings = mod_settings, menu = menu, capture = capture, profiler = profiler,
@@ -142,6 +143,7 @@ if game.session_mode then
 	bots.install()
 	enemies.install()
 	combat.spare_with(bots.spares)
+	units.install()
 	custom.install()
 	arms.install()
 	feats.install()
@@ -203,10 +205,11 @@ return {
 		"arc", "attach_effect", "detach_effect", "pickups" }),
 	player = guard(player, { "lives" }),
 	gear = guard(gear, { "held", "weapons_of" }),
-	stratagems = guard(stratagems),
-	weapons = guard(arms, { "list", "get", "of", "is_unlocked", "parse" }),
-	perks = guard(feats, { "list", "get", "is_unlocked" }),
-	cosmetics = guard(wear, { "define", "list", "get", "worn", "worn_by", "unlock", "lock", "is_unlocked", "parse" }),
+	stratagems = guard(stratagems, { "set_unlock" }),
+	units = guard(units, { "list", "is_custom" }),
+	weapons = guard(arms, { "list", "get", "of", "is_unlocked", "parse", "set_unlock" }),
+	perks = guard(feats, { "list", "get", "is_unlocked", "set_unlock" }),
+	cosmetics = guard(wear, { "define", "list", "get", "worn", "worn_by", "unlock", "lock", "is_unlocked", "set_unlock", "parse" }),
 	enemies = guard(enemies, { "available", "list", "count", "carried", "room", "info", "charging", "attacking", "tentacles", "nearest", "near", "chain", "max_enemies", "waves" }),
 	mission = guard(mission, { "objectives", "params", "drop_offs", "extraction", "aboard", "areas" }),
 	progress = guard(progress, { "samples", "max_samples", "loadout", "upgrades", "upgrade_limit", "rank", "owned_cosmetics" }),

@@ -2,6 +2,15 @@
 
 New, changed or removed capabilities, one line each, brief and direct. The section of a release becomes the notes of that release.
 
+## 1.62.0
+
+- New: `api.units.define` makes the units a mod ships known to the game, so weapons, crates, projectiles and grenades of mods can be spawned in missions. The network numbers are the same on every machine, whatever order the mods load in.
+- New: Custom weapons take `unit`, a unit of the mod in place of the base, and `upgrades`, the upgrades the Arsenal sells for the weapon. Where not every player runs the mod, the weapon is the base.
+- New: Custom perks take `sidearm` and `grenade`, which the Helldiver gets with the perk.
+- New: Each upgrade of a custom stratagem takes a `unit`.
+- New: Custom armors take `with_helmet`, other models to wear with certain helmets.
+- New: `set_unlock(name, rule)` of `api.stratagems`, `api.weapons`, `api.perks` and `api.cosmetics` changes how a custom item is unlocked, so a mod can sell items that are free without that mod.
+
 ## 1.61.0
 
 - New: `api.player.scale_speed(fn)` and `api.player.scale_damage(fn)` change how fast a Helldiver moves and what a hit costs them, and work together across mods: all factors multiply. `api.player.unscale(fn)` stops one.

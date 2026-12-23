@@ -16,11 +16,14 @@
 -- its players' custom weapons through the lobby (api.lobby.share), and a machine that knows a name draws
 -- that look on the player's weapon. A machine that doesn't keeps the base. The look is the player's own
 -- view of a weapon and changes nothing in the game, so it is drawn in any lobby.
+-- A weapon can also be a unit of the mod's from end to end (def.unit, made known with api.units.define): every
+-- player of that lobby runs the mod then, so the unit itself is spawned and goes out. Elsewhere it's the base.
 local game = obsidian.module("lib/game")
 local pack = game.pack
 local catalog = obsidian.module("lib/catalog")
 local custom = obsidian.module("lib/custom")
 local lobby = obsidian.module("lib/lobby")
+local units = obsidian.module("lib/units")
 
 local M = {}
 
@@ -114,6 +117,21 @@ local function taken(s, name)
 	return s ~= nil and find_base(s, name) ~= nil
 end
 
+-- A weapon's upgrades: a list, each naming those it needs by their place before it.
+local function check_upgrades(list)
+	if type(list) ~= "table" or #list > 8 then return false end
+	local names = {}
+	for _, u in ipairs(list) do
+		if type(u) ~= "table" or type(u.name) ~= "string" or not u.name:match("^[%w_]+$") or names[u.name] then return false end
+		if not is_words(u.title) or (u.description ~= nil and not is_words(u.description, 600)) or type(u.icon) ~= "string" then return false end
+		if u.cost ~= nil and not (type(u.cost) == "number" and u.cost >= 0 and u.cost <= 100) then return false end
+		if u.requires ~= nil and not names[u.requires] then return false end
+		if not check_values(u.attributes) then return false end
+		names[u.name] = true
+	end
+	return true
+end
+
 local function check(def, s)
 	if type(def) ~= "table" then return "bad_type" end
 	if type(def.name) ~= "string" or not def.name:match("^[%w_]+$") or #def.name > 64 then return "bad_name" end
@@ -121,6 +139,11 @@ local function check(def, s)
 	if type(def.base) ~= "string" or defs[def.base] then return "not_available" end
 	if not is_words(def.title) or (def.description ~= nil and not is_words(def.description, 600)) then return "bad_type" end
 	if def.model ~= nil and (type(def.model) ~= "string" or def.model == "") then return "bad_type" end
+	if def.unit ~= nil then
+		if type(def.unit) ~= "string" or def.model ~= nil then return "bad_type" end
+		if not units.is_custom(def.unit) then return "not_available" end
+	end
+	if def.upgrades ~= nil and not (def.unit ~= nil and check_upgrades(def.upgrades)) then return "bad_type" end
 	if def.icon ~= nil and type(def.icon) ~= "string" then return "bad_type" end
 	if def.icon_small ~= nil and type(def.icon_small) ~= "string" then return "bad_type" end
 	if def.icon_material ~= nil and (type(def.icon_material) ~= "string" or def.icon == nil) then return "bad_type" end
@@ -252,6 +275,12 @@ function M.parse(text)
 	return out
 end
 
+-- The unit to spawn for a custom weapon now: its own where every player has it, else the base's.
+local function unit_of(def)
+	if def.unit and cleared() and def.runs() then return def.unit end
+	return def.base_path
+end
+
 -- The game's functions, replaced once, when the first custom weapon is made: they run in any lobby, and
 -- do nothing for the game's own weapons.
 local function install_direct()
@@ -347,6 +376,17 @@ local function make(def, s)
 		texts[e.description] = def.description
 	end
 	if def.icon then e.icon = def.icon end
+	if def.unit then e.unit_path = def.unit end
+	if def.upgrades then
+		e.upgrades = {}
+		for i, u in ipairs(def.upgrades) do
+			local key = def.name .. "_" .. u.name
+			texts[key], texts[key .. "_d"] = u.title, u.description or ""
+			e.upgrades[i] = { upgrade_name = key, upgrade_description = key .. "_d", upgrade_icon = u.icon, cost = u.cost or 1,
+				upgrade_attributes = clone(u.attributes),
+				dependencies = u.requires and { { item_name = def.name, upgrade_name = def.name .. "_" .. u.requires } } or nil }
+		end
+	end
 	if def.attributes then
 		e.attributes = clone(base.attributes) or {}
 		for k, v in pairs(def.attributes) do e.attributes[k] = v end
@@ -356,7 +396,7 @@ local function make(def, s)
 	if e.id ~= nil then e.id = index end
 	list[index] = e
 	local record = { name = def.name, base = def.base, slot = slot, index = index, base_index = base_index,
-		base_path = base.unit_path, model = def.model, stats = clone(def.stats), icon = def.icon,
+		base_path = base.unit_path, model = def.model, unit = def.unit, runs = def.runs, stats = clone(def.stats), icon = def.icon,
 		icon_small = def.icon_small, unlock = def.unlock, cache = setmetatable({}, { __mode = "k" }) }
 	defs[def.name] = record
 	by_index[slot][index] = record
@@ -385,6 +425,13 @@ end
 --   description  words under it; the base's if nil
 --   model        the unit drawn over the base's: a mod's own (built with Minediver) or any unit the game
 --                has loaded in a mission ("equipment/wep_shotgun_01"); the base's look if nil
+--   unit         in place of model: a unit of the mod's that is the weapon itself, made known with
+--                api.units.define. Its settings file holds its numbers. It's used where every player runs the
+--                mod ("every_player": true); elsewhere the weapon is the base
+--   upgrades     with unit: what the Arsenal sells for it, up to 8 of { name, title, description, icon (an
+--                icon the menus have, "weapon_upgrade_icon_melee"), cost (research points, 1 if nil), requires
+--                (the name of one before it), attributes (the attr_ bars it changes) }. What each does is in the
+--                unit's settings file, under upgrade_info, in the same order. The base's if nil
 --   icon         a weapon icon the menus and the HUD have ("wepicon_shotgun_01"); icon_small for the HUD's
 --                small one. The base's if nil
 --   icon_material  with icon: a material the mod ships in the boot bundle that holds the icon, as a
@@ -401,7 +448,8 @@ function M.define(def)
 	local s = settings()
 	local why = check(def, s)
 	if why then return nil, why end
-	def = custom.with_art(def, "weapon")
+	def = clone(custom.with_art(def, "weapon"))
+	if def.unit then def.runs = units.gate() end
 	if not s then
 		pending[#pending + 1] = clone(def)
 		return { name = def.name, pending = true }
@@ -416,10 +464,10 @@ function M.list()
 	return out
 end
 
--- The custom weapon by its name, or nil: { name, base, slot, model }.
+-- The custom weapon by its name, or nil: { name, base, slot, model, unit }.
 function M.get(name)
 	local r = defs[name]
-	return r and { name = r.name, base = r.base, slot = r.slot, model = r.model } or nil
+	return r and { name = r.name, base = r.base, slot = r.slot, model = r.model, unit = r.unit } or nil
 end
 
 -- The custom weapon a weapon unit is, on any machine that knows it, or nil.
@@ -430,7 +478,7 @@ function M.of(unit)
 	return look and look.def.name or nil
 end
 
-M.unlock, M.lock, M.is_unlocked = custom.unlock, custom.lock, custom.is_unlocked
+M.unlock, M.lock, M.is_unlocked, M.set_unlock = custom.unlock, custom.lock, custom.is_unlocked, custom.set_unlock
 
 function M.install()
 	if installed.hooks then return end
@@ -453,16 +501,22 @@ function M.install()
 	wrap("LoadoutSettings", "get_item", function(original, kind, name, ...)
 		local e = original(kind, name, ...)
 		local def = arming and IS_SLOT[kind] and defs[name]
-		if def then armed[#armed + 1] = def end
-		return e
+		if not (def and e) then return e end
+		local path = unit_of(def)
+		armed[#armed + 1] = { def = def, path = path }
+		if e.unit_path == path then return e end
+		local out = {}
+		for k, v in pairs(e) do out[k] = v end
+		out.unit_path = path
+		return out
 	end)
 	wrap("EntitySpawner", "create_entity", function(original, self, unit, ...)
 		if arming and #armed > 0 then
 			local ok, path = pcall(game.global("Unit").get_data, unit, "unit_path")
-			for i, def in ipairs(armed) do
-				if ok and path == def.base_path then
+			for i, a in ipairs(armed) do
+				if ok and path == a.path then
 					table.remove(armed, i)
-					bind(unit, def)
+					bind(unit, a.def)
 					break
 				end
 			end

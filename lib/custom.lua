@@ -18,6 +18,7 @@
 local game = obsidian.module("lib/game")
 local pack = game.pack
 local catalog = obsidian.module("lib/catalog")
+local units = obsidian.module("lib/units")
 
 local M = {}
 
@@ -225,7 +226,7 @@ local function check(def, s)
 	if def.upgrades ~= nil then
 		if type(def.upgrades) ~= "table" or #def.upgrades > 6 then return "bad_type" end
 		for _, u in ipairs(def.upgrades) do
-			if type(u) ~= "table" then return "bad_type" end
+			if type(u) ~= "table" or (u.unit ~= nil and type(u.unit) ~= "string") then return "bad_type" end
 			if u.title ~= nil and not is_words(u.title) then return "bad_type" end
 			if u.description ~= nil and not is_words(u.description, 600) then return "bad_type" end
 			if u.cost ~= nil and not (type(u.cost) == "number" and u.cost >= 0 and u.cost <= 100) then return "out_of_range" end
@@ -322,7 +323,8 @@ local function install_direct()
 		installed.upgraded = true
 		local upgraded = s.get_upgraded_stratagem
 		s.get_upgraded_stratagem = function(id, upgrade, ...)
-			if by_id[id] and not cleared() then return upgraded(wire(id), upgrade, ...) end
+			local def = by_id[id]
+			if def and not (cleared() and (not def.runs or def.runs())) then return upgraded(wire(id), upgrade, ...) end
 			return upgraded(id, upgrade, ...)
 		end
 	end
@@ -1284,11 +1286,12 @@ end
 --   icon_material  with icon: a material the mod ships in the boot bundle, whose sub-material icon is.
 --                Every gui listing hud/hud lists it too. The base's icon when the deploy hasn't got it
 --   type         "supply", "offensive", "defensive" or "special"; subtypes, a list as the game's
---   unit         what it calls down: a unit every game has; the base's if nil
+--   unit         what it calls down: a unit every game has, or one made known with api.units.define, which
+--                is used where every player runs the mod; the base's if nil
 --   stats        fields of the entry: num_uses (false: no limit, only the cooldown), cooldown_time, activation_time, despawn_time, ...
 --   attributes   the bars the Loadout screen shows, as the game's attr_ fields
 --   upgrades     its levels, Mk2 and on: { title, description, cost, stats, attributes, upgrade_attributes,
---                icon }; the base's, renamed, if nil
+--                icon, unit }; the base's, renamed, if nil
 --   on_activate  function(ctx) on the thrower's machine when it's called down. ctx: name, position (the
 --                game's vector, good for this frame: copy it to keep it), owner (the thrower's unit),
 --                upgrade. Answer false to drop nothing.
@@ -1306,9 +1309,12 @@ function M.define(def)
 	local s = settings()
 	local why = check(def, s)
 	if why then return nil, why end
-	def = with_art(def)
+	def = clone(with_art(def))
+	local own = units.is_custom(def.unit)
+	for _, u in ipairs(def.upgrades or {}) do own = own or units.is_custom(u.unit) end
+	if own then def.runs = units.gate() end
 	if not s then
-		pending[#pending + 1] = { def = clone(def), entry = entry_of(def) }
+		pending[#pending + 1] = { def = def, entry = entry_of(def) }
 		return { name = def.name, pending = true }
 	end
 	return make(def, entry_of(def), s)
@@ -1350,6 +1356,7 @@ make = function(def, entry, s)
 			local level = { cost = u.cost or from.cost or 2, upgrade_name = key, upgrade_description = name .. "_d_mk" .. (i + 1),
 				upgrade_icon = u.icon or from.upgrade_icon, attributes = clone(u.attributes), upgrade_attributes = clone(u.upgrade_attributes) }
 			for k, v in pairs(u.stats or {}) do level[k] = v end
+			if u.unit then level.unit = u.unit end
 			if level.num_uses == false then level.num_uses = nil end
 			e.upgrades[i] = level
 			texts[key] = u.title or level_title(def.title, i + 1)
@@ -1369,6 +1376,7 @@ make = function(def, entry, s)
 
 	-- entry runs as the mod that made it, and not at all once that mod is off, as events are.
 	local record = { name = name, base = def.base, base_id = base_id, id = id, unlock = def.unlock, entry = entry,
+		runs = def.runs,
 		type = e.stratagem_type, base_type = base.stratagem_type, after = def.after }
 	defs[name], by_id[id] = record, record
 	order[#order + 1] = record
@@ -1426,6 +1434,18 @@ function M.lock(name)
 		opened[name] = nil
 		changed()
 	end
+	return true
+end
+
+-- Changes how a custom item is unlocked: any stratagem, weapon, perk or cosmetic made through this library, by its name.
+-- rule: as unlock in define, "manual" to close it until unlock(name). For a mod that sells what others made, so
+-- those keep unlock = "free" and are free without it. It lasts until the game closes.
+function M.set_unlock(name, rule)
+	local r = record_of(name)
+	if not r then return false, "not_available" end
+	if rule == nil or M.bad_unlock(rule) then return false, "bad_type" end
+	r.unlock = clone(rule)
+	if catalog.forget then catalog.forget() end
 	return true
 end
 

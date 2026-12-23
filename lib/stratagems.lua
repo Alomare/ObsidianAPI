@@ -10,7 +10,7 @@ local M = { selected = nil, bot_queues = setmetatable({}, { __mode = "k" }) }
 
 -- Custom stratagems, made from the game's own: lib/custom.lua.
 M.define, M.custom = custom.define, custom.list
-M.unlock, M.lock, M.is_unlocked = custom.unlock, custom.lock, custom.is_unlocked
+M.unlock, M.lock, M.is_unlocked, M.set_unlock = custom.unlock, custom.lock, custom.is_unlocked, custom.set_unlock
 -- Hiding the game's own stratagems, carrying one in every mission and sharing a cooldown: lib/custom.lua.
 M.hide, M.unhide, M.is_hidden = custom.hide, custom.unhide, custom.is_hidden
 M.carry, M.uncarry, M.is_carried = custom.carry, custom.uncarry, custom.is_carried

@@ -12,6 +12,7 @@
 local game = obsidian.module("lib/game")
 local pack = game.pack
 local custom = obsidian.module("lib/custom")
+local units = obsidian.module("lib/units")
 
 local M = {}
 
@@ -69,6 +70,8 @@ local function check(def, L)
 	if not is_words(def.title) or (def.description ~= nil and not is_words(def.description, 600)) then return "bad_type" end
 	if def.icon ~= nil and type(def.icon) ~= "string" then return "bad_type" end
 	if def.icon_material ~= nil and (type(def.icon_material) ~= "string" or def.icon == nil) then return "bad_type" end
+	if def.sidearm ~= nil and type(def.sidearm) ~= "string" then return "bad_type" end
+	if def.grenade ~= nil and type(def.grenade) ~= "string" then return "bad_type" end
 	for _, k in ipairs(FUNCTIONS) do
 		if def[k] ~= nil and type(def[k]) ~= "function" then return "bad_type" end
 	end
@@ -86,6 +89,26 @@ local function runner_of(def)
 		end
 	end
 	return r
+end
+
+-- What the perk puts in the Helldiver's hands, as the game's own perks do it (perk_settings.lua). loadout: the
+-- one being read as the Helldiver spawns, whose sidearm comes after; nil when the perk comes later.
+local function equip(def, unit, loadout)
+	local aux, L = game.global("EntityAux"), game.global("LoadoutSettings")
+	if def.sidearm then
+		local entry
+		for _, e in ipairs(type(L.sidearm_weapon) == "table" and L.sidearm_weapon or {}) do
+			if e.name == def.sidearm then entry = e end
+		end
+		if not entry then
+			obsidian.log("perks: " .. def.name .. " gives " .. def.sidearm .. ", which isn't a sidearm")
+		elseif type(loadout) == "table" then
+			loadout.sidearm_weapon = def.sidearm
+		else
+			aux.queue_command_master(unit, "inventory", "set_weapon", { ignore_set_ammo = true, weapon_path = entry.unit_path, weapon_slot = "sidearm_weapon" })
+		end
+	end
+	if def.grenade then aux.queue_command_master(unit, "inventory", "set_grenade_path", def.grenade) end
 end
 
 local function wire(index)
@@ -145,13 +168,14 @@ local function make(entry, L, P)
 	local index = #L.perks + 1
 	if e.id ~= nil then e.id = index end
 	L.perks[index] = e
-	local record = { name = def.name, base = def.base, index = index, base_index = base_index, unlock = def.unlock }
+	local record = { name = def.name, base = def.base, index = index, base_index = base_index, unlock = def.unlock, sidearm = def.sidearm, grenade = def.grenade }
 	-- The base's functions for everything, the master's three followed by the mod's.
 	local from, run = P[def.base], entry.run
 	local function after(name, kind)
 		return function(unit, comp, state, ...)
 			local own = from[name]
 			local r = own and pack(own(unit, comp, state, ...)) or { n = 0 }
+			if kind == "on_setup" and (def.sidearm or def.grenade) and entry.runs() then equip(def, unit, (...)) end
 			local fn = run[kind]
 			if fn then fn.run({ unit = unit, state = state, name = def.name, dt = select(1, ...) }) end
 			return unpack(r, 1, r.n)
@@ -186,6 +210,10 @@ end
 --   base         a perk of the game's ("perk_cardio"): its effect runs too, and other players see it
 --   title, description  its words; icon, an icon the menus have (the base's if nil); icon_material, with
 --                icon: a material the mod ships in the boot bundle that holds it, as a custom stratagem's
+--   sidearm      the name of a sidearm the Helldiver gets with it, in place of the one of the loadout: a
+--                custom one ("mymod_pistol") or one of the game's ("weapon_revolver")
+--   grenade      the unit of the grenade the Helldiver gets with it: one of the game's
+--                ("equipment/equipment_grenade_stun") or one made known with api.units.define
 --   on_setup     function(ctx) when the owner's Helldiver spawns with it. ctx: unit, name, state (the
 --                perk's own table, kept until it's removed)
 --   on_update    function(ctx) each frame of the owner's game, ctx.dt the frame's seconds
@@ -198,7 +226,7 @@ function M.define(def)
 	local why = check(def, L)
 	if why then return nil, why end
 	def = custom.with_art(def, "perk")
-	local entry = { def = clone(def), run = runner_of(def) }
+	local entry = { def = clone(def), run = runner_of(def), runs = units.gate() }
 	for _, k in ipairs(FUNCTIONS) do entry.def[k] = def[k] end
 	if not L then
 		pending[#pending + 1] = entry
@@ -214,12 +242,13 @@ function M.list()
 	return out
 end
 
+-- The custom perk by its name, or nil: { name, base, sidearm, grenade }.
 function M.get(name)
 	local r = defs[name]
-	return r and { name = r.name, base = r.base } or nil
+	return r and { name = r.name, base = r.base, sidearm = r.sidearm, grenade = r.grenade } or nil
 end
 
-M.unlock, M.lock, M.is_unlocked = custom.unlock, custom.lock, custom.is_unlocked
+M.unlock, M.lock, M.is_unlocked, M.set_unlock = custom.unlock, custom.lock, custom.is_unlocked, custom.set_unlock
 
 function M.install()
 	if installed.hooks then return end

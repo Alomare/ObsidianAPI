@@ -1,7 +1,7 @@
 {
   "obsidian": 1,
   "id": "obsidian.api",
-  "version": "1.61.0",
+  "version": "1.62.0",
   "name": {
     "en": "Obsidian API",
     "pt-BR": "Obsidian API",
@@ -36,6 +36,7 @@
     "lib/world.lua",
     "lib/player.lua",
     "lib/gear.lua",
+    "lib/units.lua",
     "lib/custom.lua",
     "lib/arms.lua",
     "lib/wear.lua",

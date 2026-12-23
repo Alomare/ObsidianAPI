@@ -686,10 +686,10 @@ Call `define` while your mod starts, in the main chunk. The game doesn't have it
 | `icon_material` | With `icon`: a material the mod ships in the boot bundle that holds that icon | No material of its own |
 | `type` | `"supply"`, `"offensive"`, `"defensive"` or `"special"`, which sorts it in the Loadout screen | The base's |
 | `subtypes` | The game's tags, such as `{ "support_weapon", "weapon" }` | The base's |
-| `unit` | What it calls down. It has to be a unit every game has | The base's |
+| `unit` | What it calls down: a unit every game has, or one of the mod's made with [`api.units.define`](#units-of-your-own), used where every player runs the mod | The base's |
 | `stats` | Fields of the entry: `num_uses` (`false` for no limit, only the cooldown), `cooldown_time`, `activation_time`, `despawn_time`, `patrol_alert_radius` and others the base has | The base's |
 | `attributes` | The bars the Loadout screen shows, as the game's `attr_` fields | The base's |
-| `upgrades` | Its levels from Mk2 on. Each has `title`, `description`, `cost`, `stats`, `attributes`, `upgrade_attributes` and `icon` | The base's levels, named after yours ("Pitchfork Mk2") |
+| `upgrades` | Its levels from Mk2 on. Each has `title`, `description`, `cost`, `stats`, `attributes`, `upgrade_attributes`, `icon` and `unit` | The base's levels, named after yours ("Pitchfork Mk2") |
 | `after` | The name of a stratagem the Arsenal and the Loadout screen list it right after | With the stratagems of the same type, below |
 | `on_activate` | A function that runs when it's called down | Nothing more than the base does |
 
@@ -788,6 +788,8 @@ api.weapons.define({
 | `base` | A primary or sidearm of the game's, such as `"weapon_assaultrifle"`. Its slot is the custom weapon's |
 | `title`, `description` | Its words: a string, or a table by language with `en` in it |
 | `model` | The unit drawn over the base's: one the mod ships (Minediver builds it from a model edited in Blender), or any unit the game has loaded in a mission, such as `"equipment/wep_shotgun_01"`, which is handy for a first test. The base's look when left out |
+| `unit` | In place of `model`: a unit of the mod's that is the weapon itself, below |
+| `upgrades` | With `unit`: up to 8 upgrades the Arsenal sells for it, each `{ name, title, description, icon, cost, requires, attributes }` |
 | `icon`, `icon_small` | A weapon icon the menus and the HUD have. The base's when left out |
 | `icon_material` | With `icon`: a material the mod ships in the boot bundle that holds the icons, as a custom stratagem's |
 | `stats` | Its numbers over the base's, as the weapon's `weapon_info` fields: `power`, `firerate`, `magazine_capacity`, `magazines`, `reload_duration`, `range`, `spread_max` and the rest |
@@ -810,6 +812,25 @@ The model is spawned as a plain unit and linked to the weapon's root, and the ba
 
 Weapon units aren't loaded on the ship, so the menus show the icon, never the model.
 
+#### Units of your own
+
+`model` puts a new look over a weapon of the game's. A weapon that behaves in a new way, with its own settings file, animations and sounds, is a unit of its own. `api.units.define` makes such a unit known to the game, so it can be spawned in missions and sent to the other players:
+
+```lua
+api.units.define({ path = "equipment/mymod_lasgun", base = "equipment/wep_laserrifle_01", settings = "equipment/mymod_lasgun" })
+api.weapons.define({ name = "mymod_lasgun", base = "weapon_laserrifle", title = "Lasgun", unit = "equipment/mymod_lasgun",
+  upgrades = {
+    { name = "mymod_lasgun_power", title = "Overcharge", description = "More damage.", icon = "weapon_upgrade_icon_melee", cost = 2 },
+  } })
+```
+
+- `path` is the unit as the mod's resource is named, `base` the unit of the game's it was made from, and `settings` the settings file it reads, a Lua resource the mod ships (the base's when left out). A list of these defines several at once.
+- The unit file itself names both in the fields `unit_path` and `settings_path`, and they have to match. A copy that still says the base's `unit_path` is the base to the game.
+- Crates, projectiles, grenades and pickups work the same way. A stratagem calls down such a unit with `unit`, for all levels or in one of the `upgrades`, and a perk gives such a grenade with `grenade`.
+- Every machine needs the same units, so the mod has `"every_player": true`. Where a player lacks the mod, weapons, stratagems and perks made this way are the base.
+- What each upgrade does is in the settings file, under `upgrade_info`, in the same order.
+- Put the unit, the material and the textures in the boot bundle for the unit to show on the ship too. In a mission bundle alone, textures are missing there and the unit is drawn pink.
+
 ## Helmets, armour and capes
 
 `api.cosmetics.define(def)` adds a helmet, an armour or a cape to the Arsenal's profile tab. It starts as a copy of one of the game's own, its base, takes the base's slot and spawns its own model. It answers `{ name, slot, index }`, or `nil` and a reason, and works from a mod's main chunk like the other defines. A cosmetic changes only the look, so a client mod can make one, and it shows in any lobby.
@@ -827,6 +848,7 @@ api.cosmetics.define({ name = "mymod_plate", base = "cus_body_default", title = 
 | `base` | A cosmetic of the game's: `cus_helmet_...`, `cus_body_...` or `cus_cape_...`. Its slot is the custom one's |
 | `title`, `description` | Its words |
 | `model` | The unit it spawns. For armour, `{ male = path, female = path }`, or one path for both. Model it on the base's skeleton: Minediver exports the base rigged |
+| `with_helmet` | Armour only: other models for when it's worn with certain helmets, by the helmet's name, as `{ mymod_mask = { male = path, female = path } }`, for a hose that joins the two |
 | `unlock` | As a custom stratagem's |
 
 `worn()` answers the custom cosmetics this player wears, by slot, and `worn_by(unit)` the names of the helmet, body and cape of any Helldiver, the game's or custom. `list()`, `get(name)`, `unlock(name)`, `lock(name)` and `is_unlocked(name)` work as for weapons.
@@ -845,7 +867,18 @@ api.perks.define({ name = "mymod_steady", base = "perk_cardio", title = "Steady 
   unlock = "manual" })
 ```
 
-`on_setup(ctx)` runs when the owner's Helldiver spawns with the perk, `on_update(ctx)` each frame after, `on_remove(ctx)` when it goes. `ctx.unit` is the Helldiver, `ctx.state` a table kept for the perk's life. `icon` names an icon the menus have, or one of the mod's own with `icon_material`, as a custom stratagem's. They run only on the owner's machine, and only while session mods are on: elsewhere the perk is its base. Other machines always see and run the base. `list()`, `get(name)`, `unlock(name)`, `lock(name)` and `is_unlocked(name)` work as for weapons.
+`on_setup(ctx)` runs when the owner's Helldiver spawns with the perk, `on_update(ctx)` each frame after, `on_remove(ctx)` when it goes. `ctx.unit` is the Helldiver, `ctx.state` a table kept for the perk's life. `icon` names an icon the menus have, or one of the mod's own with `icon_material`, as a custom stratagem's. The functions run only on the owner's machine, and only while session mods are on: elsewhere the perk is its base. Other machines always see and run the base. `list()`, `get(name)`, `unlock(name)`, `lock(name)` and `is_unlocked(name)` work as for weapons.
+
+`sidearm` names a sidearm the Helldiver gets with the perk, in place of the one of the loadout, and `grenade` the unit of the grenade (`"equipment/equipment_grenade_stun"`, or one made with [`api.units.define`](#units-of-your-own)).
+
+```lua
+api.weapons.define({ name = "mymod_pistol", base = "weapon_pistol", title = "Heavy Pistol", stats = { power = 200 } })
+api.perks.define({ name = "mymod_gunslinger", base = "perk_cardio", title = "Gunslinger", sidearm = "mymod_pistol" })
+```
+
+#### Selling what others get for free
+
+`set_unlock(name, rule)`, in `api.stratagems`, `api.weapons`, `api.perks` and `api.cosmetics`, changes the `unlock` of a custom item until the game closes. A mod that sells items sets `"manual"` and calls `unlock(name)` once an item is paid for. The mod that made the item can keep `unlock = "free"`, so it stays free for players without the shop.
 
 ## Enemies and missions
 
@@ -2136,7 +2169,7 @@ A session mod's hooks, frame functions, effects and edits stop while the lobby i
 
 <!-- Everything below is generated by tools/reference.py from the source. Don't edit it by hand. -->
 
-## Every call (Obsidian API 1.61.0)
+## Every call (Obsidian API 1.62.0)
 
 Each table of `api`, its calls in the order of the source, and the comment above each one. `bot:`, `drone:`, `prop:`, `marker:` and `page:` are methods of what `api.bots.add`, `api.gear.add_drone`, `api.world.prop`, `api.map.marker` and `api.mod_settings.page` answer, and under `api.menu`, of the page a build gets. Where this list and the guide above disagree, this list is right.
 
@@ -2395,7 +2428,7 @@ The developers' console commands. In a release build Debug.console is a dummy th
 Custom cosmetics: helmets, armour and capes, each made from one of the game's own, its base, with its own name and model. Other players always get the base, unless they have the same mod.
 
 - `api.cosmetics.parse(text)`: "helmet=a;cape=b" -> { helmet = "a", cape = "b" }, slots and names checked: what another machine shares.
-- `api.cosmetics.define(def)`: Makes a custom helmet, armour or cape. def: name         its key, letters, digits and _ ("mymod_visor"); must be new base         a cosmetic of the game's ("cus_helmet_tactical", "cus_body_default", "cus_cape_default"): copied, and what other players see. The slot is the base's title        its name: a string, or { en = ..., fr = ..., es = ..., ["pt-BR"] = ... } model        the unit it spawns: for a helmet or cape a path, for armour { male = path, female = path } or one path for both. A mod's own (built with Minediver) or any the game has. The base's if nil unlock       "base" (with its base, as when nil), "free", { rank = n } or "manual" (once api.cosmetics.unlock(name) is called), as a custom stratagem's Answers { name, slot, index }, or nil and a reason. Before the game has its lists, as in a mod's main chunk, it answers { name, pending = true } and makes it once they're there.
+- `api.cosmetics.define(def)`: Makes a custom helmet, armour or cape. def: name         its key, letters, digits and _ ("mymod_visor"); must be new base         a cosmetic of the game's ("cus_helmet_tactical", "cus_body_default", "cus_cape_default"): copied, and what other players see. The slot is the base's title        its name: a string, or { en = ..., fr = ..., es = ..., ["pt-BR"] = ... } model        the unit it spawns: for a helmet or cape a path, for armour { male = path, female = path } or one path for both. A mod's own (built with Minediver) or any the game has. The base's if nil with_helmet  armour only: other models for when it's worn with certain helmets, by their names, such as one with a hose that joins them: { mymod_mask = { male = path, female = path } } unlock       "base" (with its base, as when nil), "free", { rank = n } or "manual" (once api.cosmetics.unlock(name) is called), as a custom stratagem's Answers { name, slot, index }, or nil and a reason. Before the game has its lists, as in a mod's main chunk, it answers { name, pending = true } and makes it once they're there.
 - `api.cosmetics.list()`: The custom cosmetics made so far: { name, base, slot }.
 - `api.cosmetics.get(name)`: The custom cosmetic by its name, or nil: { name, base, slot }.
 - `api.cosmetics.worn()`: What this player wears of the custom cosmetics: slot -> name.
@@ -2712,9 +2745,9 @@ Walking routes for bots and mods. The game has no walking search that Lua can us
 
 Custom perks: new entries in the game's perk list, each made from one of the game's own, its base, with its own name, words and icon, and functions of the mod that run beside the base's. Other players always get the base.
 
-- `api.perks.define(def)`: Makes a custom perk. def: name         its key, letters, digits and _ ("mymod_steady"); must be new base         a perk of the game's ("perk_cardio"): its effect runs too, and other players see it title, description  its words; icon, an icon the menus have (the base's if nil); icon_material, with icon: a material the mod ships in the boot bundle that holds it, as a custom stratagem's on_setup     function(ctx) when the owner's Helldiver spawns with it. ctx: unit, name, state (the perk's own table, kept until it's removed) on_update    function(ctx) each frame of the owner's game, ctx.dt the frame's seconds on_remove    function(ctx) when the Helldiver goes unlock       as a custom stratagem's The functions run on the owner's machine only, and only in a cleared lobby. Answers { name, index }, or nil and a reason; before the game has its lists, { name, pending = true }.
+- `api.perks.define(def)`: Makes a custom perk. def: name         its key, letters, digits and _ ("mymod_steady"); must be new base         a perk of the game's ("perk_cardio"): its effect runs too, and other players see it title, description  its words; icon, an icon the menus have (the base's if nil); icon_material, with icon: a material the mod ships in the boot bundle that holds it, as a custom stratagem's sidearm      the name of a sidearm the Helldiver gets with it, in place of the one of the loadout: a custom one ("mymod_pistol") or one of the game's ("weapon_revolver") grenade      the unit of the grenade the Helldiver gets with it: one of the game's ("equipment/equipment_grenade_stun") or one made known with api.units.define on_setup     function(ctx) when the owner's Helldiver spawns with it. ctx: unit, name, state (the perk's own table, kept until it's removed) on_update    function(ctx) each frame of the owner's game, ctx.dt the frame's seconds on_remove    function(ctx) when the Helldiver goes unlock       as a custom stratagem's The functions run on the owner's machine only, and only in a cleared lobby. Answers { name, index }, or nil and a reason; before the game has its lists, { name, pending = true }.
 - `api.perks.list()`: The custom perks made so far: { name, base }.
-- `api.perks.get(name)`
+- `api.perks.get(name)`: The custom perk by its name, or nil: { name, base, sidearm, grenade }.
 
 ### api.player
 
@@ -2785,10 +2818,11 @@ Stratagems: cooldowns, uses, call-in time and getting one without the arrows.
 - `api.stratagems.share_cooldown(name)`: Makes a stratagem's cooldown the squad's: when any player throws it, every player's entry for it waits the same time, until unshare_cooldown(name). Every player in the session needs the same call, so make it from a mod every player runs. Players on one machine share it too. A player who joins during a mission, or spawns again, takes the squad's remaining time at once. In a lobby that isn't cleared each player's cooldown is their own. A custom stratagem is recognised on other machines when it is carried (carry), since a custom one travels as the base; a game's one always is. Returns true, or false and why: "not_available", "not_cleared".
 - `api.stratagems.unshare_cooldown(name)`: Each player's cooldown for the stratagem is their own again. Returns true, also when it wasn't shared.
 - `api.stratagems.is_shared(name)`: Whether share_cooldown(name) is in effect.
-- `api.stratagems.define(def)`: Makes a custom stratagem. def: name         its key, letters, digits and _ ("mymod_pitchfork"); must be new base         a stratagem of the game's: copied, and what other players see title        its name: a string, or { en = ..., fr = ..., es = ..., ["pt-BR"] = ... } description  words under it; the base's if nil code         the arrows, { "down", "left", "up", ... }, 1 to 10; the base's if nil icon         an icon the HUD has, as a stratagem's icon field; the base's if nil icon_material  with icon: a material the mod ships in the boot bundle, whose sub-material icon is. Every gui listing hud/hud lists it too. The base's icon when the deploy hasn't got it type         "supply", "offensive", "defensive" or "special"; subtypes, a list as the game's unit         what it calls down: a unit every game has; the base's if nil stats        fields of the entry: num_uses (false: no limit, only the cooldown), cooldown_time, activation_time, despawn_time, ... attributes   the bars the Loadout screen shows, as the game's attr_ fields upgrades     its levels, Mk2 and on: { title, description, cost, stats, attributes, upgrade_attributes, icon }; the base's, renamed, if nil on_activate  function(ctx) on the thrower's machine when it's called down. ctx: name, position (the game's vector, good for this frame: copy it to keep it), owner (the thrower's unit), upgrade. Answer false to drop nothing. unlock       "base" (with its base, as when nil), "free" (from the start), { rank = n } (from rank n) or "manual" (once api.stratagems.unlock(name) is called) after        the name of a stratagem the Arsenal and the Loadout screen list it right after (nil: with the stratagems of the same type, below) Answers { name, id }, or nil and a reason. Before the game has its stratagem list, as in a mod's main chunk, it answers { name, pending = true } and makes the stratagem once the list is there, before the save's loadout is read. A pending one that can't be made then is logged. The Arsenal and the Loadout screen list a custom stratagem right after the one `after` names; else, when the type isn't the type of the base, after the last of the game's own stratagems of that type, with the others of that colour; else right after the base. Only those lists move: ids stay as they are.
+- `api.stratagems.define(def)`: Makes a custom stratagem. def: name         its key, letters, digits and _ ("mymod_pitchfork"); must be new base         a stratagem of the game's: copied, and what other players see title        its name: a string, or { en = ..., fr = ..., es = ..., ["pt-BR"] = ... } description  words under it; the base's if nil code         the arrows, { "down", "left", "up", ... }, 1 to 10; the base's if nil icon         an icon the HUD has, as a stratagem's icon field; the base's if nil icon_material  with icon: a material the mod ships in the boot bundle, whose sub-material icon is. Every gui listing hud/hud lists it too. The base's icon when the deploy hasn't got it type         "supply", "offensive", "defensive" or "special"; subtypes, a list as the game's unit         what it calls down: a unit every game has, or one made known with api.units.define, which is used where every player runs the mod; the base's if nil stats        fields of the entry: num_uses (false: no limit, only the cooldown), cooldown_time, activation_time, despawn_time, ... attributes   the bars the Loadout screen shows, as the game's attr_ fields upgrades     its levels, Mk2 and on: { title, description, cost, stats, attributes, upgrade_attributes, icon, unit }; the base's, renamed, if nil on_activate  function(ctx) on the thrower's machine when it's called down. ctx: name, position (the game's vector, good for this frame: copy it to keep it), owner (the thrower's unit), upgrade. Answer false to drop nothing. unlock       "base" (with its base, as when nil), "free" (from the start), { rank = n } (from rank n) or "manual" (once api.stratagems.unlock(name) is called) after        the name of a stratagem the Arsenal and the Loadout screen list it right after (nil: with the stratagems of the same type, below) Answers { name, id }, or nil and a reason. Before the game has its stratagem list, as in a mod's main chunk, it answers { name, pending = true } and makes the stratagem once the list is there, before the save's loadout is read. A pending one that can't be made then is logged. The Arsenal and the Loadout screen list a custom stratagem right after the one `after` names; else, when the type isn't the type of the base, after the last of the game's own stratagems of that type, with the others of that colour; else right after the base. Only those lists move: ids stay as they are.
 - `api.stratagems.custom()`: The custom stratagems made so far: { name, base, id }.
 - `api.stratagems.unlock(name)`: Opens a custom stratagem, kept for the next launch: the Loadout screen offers it from now on, whatever its unlock says. For a mod's own progression, such as a mission done or a goal reached.
 - `api.stratagems.lock(name)`: Takes back what unlock(name) gave. A "free" stratagem or one opened by rank stays open.
+- `api.stratagems.set_unlock(name, rule)`: Changes how a custom item is unlocked: any stratagem, weapon, perk or cosmetic made through this library, by its name. rule: as unlock in define, "manual" to close it until unlock(name). For a mod that sells what others made, so those keep unlock = "free" and are free without it. It lasts until the game closes.
 - `api.stratagems.is_unlocked(name)`: Whether the Loadout screen offers a custom stratagem to this player now: by its unlock, or its base.
 
 ### api.ui
@@ -2803,6 +2837,14 @@ Messages and map marks, through the game's own HUD.
 - `api.ui.chat(text)`: A line in the game's text chat from this player, as if typed: every player sees it under this player's name, players without the mod too. Answers false, "not_available" where the game has no chat (the main menu, a game with no player of this machine).
 - `api.ui.with_texts(texts, fn, ...)`: Runs fn with some of the game's text keys showing other words, as LocalizationManager gives them: texts is { key = words }. Only while fn runs, so a screen of the game can be reused with a mod's words and nothing else changes. Answers what fn answers; an error in fn is raised again after.
 - `api.ui.speech(unit, text, seconds)`: Shows `text` over the Helldiver `unit` (any player's, this machine only, with no voice or gesture) for `seconds` (the game's 3 when nil), in the look of the game's quick messages, replacing one that shows. Answers false and "no_avatar" for a unit without the game's customization state.
+
+### api.units
+
+New networked units: a unit a mod ships, made known to the game as one of its own. The game keeps every unit it can spawn on the network in four generated tables, read as its states start: which settings file a unit has, the list of those files, the unit's number on the network, and the kind of network object it is. A unit missing from them ends the game when an entity is spawned with it. The number is the place in a list, so it has to be the same on every machine. The units of every mod go in here together, by path, whatever order the mods made them in.
+
+- `api.units.define(def)`: Makes a unit a mod ships one the game can spawn on the network, as a copy of what one of the game's is. def, or a list of them: path      the unit, as the mod's resource is named ("equipment/mymod_rifle") base      the unit of the game's it was made from ("equipment/wep_assaultrifle_01"): the same kind of network object, with the same components settings  the settings file it reads, a Lua resource the mod ships; the base's if nil. The unit itself names it too, in settings_path, and both have to be the same Call it from the main chunk, before the game reads its lists. Every machine needs the same units, so the mod has "every_player": true. Answers true, or nil, why and the path it's about; then none of the list is added.
+- `api.units.is_custom(path)`: Whether a unit was made with define.
+- `api.units.list()`: The units made so far: { path, base, settings }.
 
 ### api.vehicles
 
@@ -2825,9 +2867,9 @@ The vehicle under the player. Driving makes a vehicle this peer's, a moment afte
 Custom weapons: new primaries and sidearms, each made from one of the game's own, its base, with its own name, words, icon, numbers and model. Other players always get the base, unless they have the same mod.
 
 - `api.weapons.parse(text)`: "primary_weapon=a;sidearm_weapon=b" -> { primary_weapon = "a", sidearm_weapon = "b" }, slots and names checked.
-- `api.weapons.define(def)`: Makes a custom weapon. def: name         its key, letters, digits and _ ("mymod_breaker"); must be new base         a primary or sidearm of the game's ("weapon_assaultrifle"): copied, and what other players see. The slot is the base's title        its name: a string, or { en = ..., fr = ..., es = ..., ["pt-BR"] = ... } description  words under it; the base's if nil model        the unit drawn over the base's: a mod's own (built with Minediver) or any unit the game has loaded in a mission ("equipment/wep_shotgun_01"); the base's look if nil icon         a weapon icon the menus and the HUD have ("wepicon_shotgun_01"); icon_small for the HUD's small one. The base's if nil icon_material  with icon: a material the mod ships in the boot bundle that holds the icon, as a custom stratagem's stats        the weapon's numbers over the base's, as its weapon_info fields: power, firerate, magazine_capacity, magazines, reload_duration, range, spread_max, ... attributes   the bars the menus show, as the game's attr_ fields (attr_power = 4) unlock       "base" (with its base, as when nil), "free", { rank = n } or "manual" (once api.weapons.unlock(name) is called), as a custom stratagem's Answers { name, slot, index }, or nil and a reason. Before the game has its lists, as in a mod's main chunk, it answers { name, pending = true } and makes the weapon once the lists are there, before the save's loadout is read.
+- `api.weapons.define(def)`: Makes a custom weapon. def: name         its key, letters, digits and _ ("mymod_breaker"); must be new base         a primary or sidearm of the game's ("weapon_assaultrifle"): copied, and what other players see. The slot is the base's title        its name: a string, or { en = ..., fr = ..., es = ..., ["pt-BR"] = ... } description  words under it; the base's if nil model        the unit drawn over the base's: a mod's own (built with Minediver) or any unit the game has loaded in a mission ("equipment/wep_shotgun_01"); the base's look if nil unit         in place of model: a unit of the mod's that is the weapon itself, made known with api.units.define. Its settings file holds its numbers. It's used where every player runs the mod ("every_player": true); elsewhere the weapon is the base upgrades     with unit: what the Arsenal sells for it, up to 8 of { name, title, description, icon (an icon the menus have, "weapon_upgrade_icon_melee"), cost (research points, 1 if nil), requires (the name of one before it), attributes (the attr_ bars it changes) }. What each does is in the unit's settings file, under upgrade_info, in the same order. The base's if nil icon         a weapon icon the menus and the HUD have ("wepicon_shotgun_01"); icon_small for the HUD's small one. The base's if nil icon_material  with icon: a material the mod ships in the boot bundle that holds the icon, as a custom stratagem's stats        the weapon's numbers over the base's, as its weapon_info fields: power, firerate, magazine_capacity, magazines, reload_duration, range, spread_max, ... attributes   the bars the menus show, as the game's attr_ fields (attr_power = 4) unlock       "base" (with its base, as when nil), "free", { rank = n } or "manual" (once api.weapons.unlock(name) is called), as a custom stratagem's Answers { name, slot, index }, or nil and a reason. Before the game has its lists, as in a mod's main chunk, it answers { name, pending = true } and makes the weapon once the lists are there, before the save's loadout is read.
 - `api.weapons.list()`: The custom weapons made so far: { name, base, slot }.
-- `api.weapons.get(name)`: The custom weapon by its name, or nil: { name, base, slot, model }.
+- `api.weapons.get(name)`: The custom weapon by its name, or nil: { name, base, slot, model, unit }.
 - `api.weapons.of(unit)`: The custom weapon a weapon unit is, on any machine that knows it, or nil.
 
 ### api.world
