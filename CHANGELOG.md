@@ -2,6 +2,10 @@
 
 New, changed or removed capabilities, one line each, brief and direct. The section of a release becomes the notes of that release.
 
+## 1.63.0
+
+- New: `api.combat.scale_hits(fn)` changes what a hit costs by who lands it and on whom, shields included, and works together across mods: all factors multiply. `api.combat.unscale_hits(fn)` stops one.
+
 ## 1.62.0
 
 - New: `api.units.define` makes the units a mod ships known to the game, so weapons, crates, projectiles and grenades of mods can be spawned in missions. The network numbers are the same on every machine, whatever order the mods load in.

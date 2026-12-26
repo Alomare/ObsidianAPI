@@ -1,7 +1,7 @@
--- Damage by who takes it. Every hit asks HealthComponent or ShieldComponent what it costs, so a hook
--- there reaches them all, and the game still makes the guarded write with the answer. No attacker is
--- passed in, so a scale goes by victim. Each player's game works out its own hits, so everyone in a
--- lobby should use the same numbers.
+-- Damage by who takes it and by who lands it. Every hit asks HealthComponent or ShieldComponent what it
+-- costs, so a hook there reaches them all, and the game still makes the guarded write with the answer. No
+-- attacker is passed in: the command that asks has it, and `striker` holds it meanwhile. Each player's game
+-- works out its own hits, so everyone in a lobby should use the same numbers.
 local game = obsidian.module("lib/game")
 local effects = obsidian.module("lib/effects")
 local factors = obsidian.module("lib/factors")
@@ -15,6 +15,26 @@ local function nothing() end
 
 effects.define({ id = "damage_to_players", remove = nothing })
 effects.define({ id = "damage_to_enemies", remove = nothing })
+
+-- Who lands the hit being worked out, and on whom.
+local striker, struck = nil, nil
+
+-- Runs a command that works out a hit with its attacker at hand.
+local function with_striker(data, original, self, unit, ...)
+	if not (factors.any("hits") and data.owner_unit ~= nil) then return original(self, unit, ...) end
+	local was_striker, was_struck = striker, struck
+	striker, struck = data.owner_unit, unit
+	local ok, a, b, c = pcall(original, self, unit, ...)
+	striker, struck = was_striker, was_struck
+	if not ok then error(a, 0) end
+	return a, b, c
+end
+
+-- What the mods make of this hit, by who lands it.
+local function hit_factor(unit)
+	if striker == nil or struck ~= unit then return 1 end
+	return factors.of("hits", striker, unit)
+end
 
 local function scale_of(unit)
 	local aux = game.global("EntityAux")
@@ -73,7 +93,10 @@ end
 -- game expects a hit far past the end.
 function M.health(original, unit, ...)
 	-- A wrap runs in any lobby: the scale is a session change, so only where session mods are cleared.
-	local scale = (not game.session_mode or obsidian.session.cleared()) and scale_of(unit)
+	local allowed = not game.session_mode or obsidian.session.cleared()
+	local scale = allowed and scale_of(unit)
+	local landed = allowed and hit_factor(unit) or 1
+	if landed ~= 1 then scale = (scale or 1) * landed end
 	local here = current
 	if here and (here.unit ~= unit or here.priced) then here = nil end
 	if not (scale or here) then return original(unit, ...) end
@@ -129,14 +152,14 @@ local function command(master)
 		if name ~= "do_damage" or type(data) ~= "table" then return original(self, unit, ctx, name, data, ...) end
 		local ok, sure = pcall(spares, data.owner_unit, unit)
 		local spare = ok and sure and (not game.session_mode or obsidian.session.cleared())
-		if #hit_list == 0 and #fatal_list == 0 and not spare then return original(self, unit, ctx, name, data, ...) end
+		if #hit_list == 0 and #fatal_list == 0 and not spare then return with_striker(data, original, self, unit, ctx, name, data, ...) end
 		local cleared = not game.session_mode or obsidian.session.cleared()
 		local hitter = #hit_list > 0 and own_player(data.owner_unit)
 		local fatal = cleared and master and #fatal_list > 0 and own_player(unit)
-		if not (hitter or fatal or spare) then return original(self, unit, ctx, name, data, ...) end
+		if not (hitter or fatal or spare) then return with_striker(data, original, self, unit, ctx, name, data, ...) end
 		local outer = current
 		current = { unit = unit, fatal = fatal, spare = spare }
-		local a, b, c = original(self, unit, ctx, name, data, ...)
+		local a, b, c = with_striker(data, original, self, unit, ctx, name, data, ...)
 		local done = current
 		current = outer
 		if hitter and done.damage and done.damage > 0 then
@@ -152,6 +175,19 @@ local function command(master)
 end
 M.command_master = command(true)
 M.filter_slave_command = command(false)
+-- The shield's two commands: nothing to hear there, only who lands the hit.
+function M.shield_command(original, self, unit, ctx, name, data, ...)
+	if name ~= "do_damage" or type(data) ~= "table" then return original(self, unit, ctx, name, data, ...) end
+	return with_striker(data, original, self, unit, ctx, name, data, ...)
+end
+
+-- fn(owner_unit, victim) answers what a hit costs its victim, by who lands it: 1.05 for 5% more, 1 or nil for
+-- no change. owner_unit is the Helldiver, or the enemy, behind the weapon, grenade, strike or turret; victim is
+-- anything with health, and its shield counts too. All functions multiply, with api.combat.scale too. Every
+-- machine works out every hit and the one that runs the victim decides, so answer the same on every machine.
+function M.scale_hits(fn) return factors.add("hits", fn) end
+-- Stops a function given to scale_hits.
+function M.unscale_hits(fn) return factors.remove(fn) end
 
 -- fn(victim, hit) for every hit a player of this machine lands that costs health, whichever machine
 -- runs the victim, in any lobby: client mods can listen too. hit: damage, owner_unit (the player),
@@ -177,6 +213,8 @@ function M.shield(original, unit, ...)
 	local aux = game.global("EntityAux")
 	local scale
 	if aux.has_component(unit, "character") then scale = effects.get("damage_to_players") else scale = scale_of(unit) end
+	local landed = hit_factor(unit)
+	if landed ~= 1 then scale = (scale or 1) * landed end
 	if not scale then return original(unit, ...) end
 	local damage, broken, extra = original(unit, ...)
 	if damage <= 0 then return damage, broken, extra end

@@ -1,14 +1,14 @@
--- Factors on the Helldivers' movement and on the damage they take, asked from every mod that has a say and
--- multiplied together. A value on the body (the mover's velocity_scale, the health's armor) holds one
+-- Factors on the Helldivers' movement, on the damage they take and on the hits they land, asked from every mod that
+-- has a say and multiplied together. A value on the body (the mover's velocity_scale, the health's armor) holds one
 -- writer's number and the last one wins; a factor is applied as the game reads the value, on top of whatever
 -- is there, so mods that write those values and mods that use a factor don't undo each other.
--- Pure but for the game's tables: src of api.player.scale_speed and scale_damage.
+-- Pure but for the game's tables: src of api.player.scale_speed and scale_damage, and api.combat.scale_hits.
 local game = obsidian.module("lib/game")
 
 local M = {}
 
 local MOST = 100
-local lists = { speed = {}, damage = {} }
+local lists = { speed = {}, damage = {}, hits = {} }
 
 local function noop() end
 
@@ -39,15 +39,17 @@ end
 
 local function allowed() return not game.session_mode or obsidian.session.cleared() end
 
--- What the mods make of a Helldiver, as one number. An answer that isn't a number from 0 to 100 counts as
+function M.any(kind) return #lists[kind] > 0 end
+
+-- What the mods make of a Helldiver, as one number; for hits, of the unit that landed one and its victim. An answer that isn't a number from 0 to 100 counts as
 -- none, and a mod that fails is logged once and left out from then on.
-function M.of(kind, unit)
+function M.of(kind, unit, victim)
 	local list = lists[kind]
 	if #list == 0 or not allowed() then return 1 end
 	local all = 1
 	for _, entry in ipairs(list) do
 		if not entry.failed then
-			local ok, f = pcall(entry.run, unit)
+			local ok, f = pcall(entry.run, unit, victim)
 			if not ok then
 				entry.failed = true
 				obsidian.log("scale_" .. kind .. ": " .. tostring(f))

@@ -487,11 +487,6 @@ function M.revive_everyone()
 	return true
 end
 
--- Damage to any Helldiver. A hit on a Helldiver is worked out on the machine that plays the body, so a
--- teammate's goes there: through the lobby's member data, under one key of this library's own, and
--- that machine's copy of the API lands it on its player (M.tick). Each request carries the mission
--- and a number; a machine's first look at another's requests in a mission only notes where they are,
--- and a machine starts each mission with an empty list, so nothing from before lands twice or late.
 -- fn(unit) answers how fast a Helldiver moves: 1.1 for 10% faster, 1 or nil for no change. Asked every
 -- frame for each Helldiver this machine runs, the bots among them, so keep it quick. It covers every way of
 -- moving: walking, sprinting, prone, aiming. All functions multiply, on top of the speed effect.
@@ -505,6 +500,11 @@ function M.scale_damage(fn) return factors.add("damage", fn) end
 -- Stops a function given to scale_speed or scale_damage.
 function M.unscale(fn) return factors.remove(fn) end
 
+-- Damage to any Helldiver. A hit on a Helldiver is worked out on the machine that plays the body, so a
+-- teammate's goes there: through the lobby's member data, under one key of this library's own, and
+-- that machine's copy of the API lands it on its player (M.tick). Each request carries the mission
+-- and a number; a machine's first look at another's requests in a mission only notes where they are,
+-- and a machine starts each mission with an empty list, so nothing from before lands twice or late.
 local DAMAGE_KEY = "obsidian.api:player_damage"
 local DAMAGE_KEPT = 4
 local DAMAGE_SHARED_MAX = 200
