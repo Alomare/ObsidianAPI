@@ -61,7 +61,7 @@ effects.define({ id = "no_status",
 })
 
 -- The stamina value is a plain field. The command only freezes it, so it's filled as well.
-effects.define({ id = "infinite_stamina",
+effects.define({ id = "infinite_stamina", per_player = true,
 	apply = function(ctx)
 		if ctx.unit then game.command(ctx.unit, "character", "infinite_stamina", true) end
 	end,
@@ -77,7 +77,7 @@ effects.define({ id = "infinite_stamina",
 })
 
 -- A multiplier the mover reads for every state, unlike the speeds in the settings.
-effects.define({ id = "speed",
+effects.define({ id = "speed", per_player = true,
 	apply = function(ctx, value)
 		local state = game.master(ctx.unit, "mover")
 		if state then state.velocity_scale = value end
@@ -92,32 +92,35 @@ effects.define({ id = "speed",
 -- speed for that state by the weapon's factors move_speed_aim and move_speed_reload (CharacterComponent.update_masters),
 -- 0 for the weapons that hold the player in place: the recoilless rifle and the other heavy ones. They are fields of the
 -- weapon's state, which a reload of the weapon's settings writes again, so they are kept up every frame. value: the
--- factor; the weapons take back their own when the effect goes.
+-- factor; the weapons take back their own when the effect goes. own: those numbers, by the player's pad.
 local function weapon_factor_effect(id, field)
 	local own = {}
-	effects.define({ id = id,
+	effects.define({ id = id, per_player = true,
 		frame = function(ctx, value)
 			local inv = game.master(ctx.unit, "inventory")
 			local weapon = inv and inv.current_weapon
 			if not weapon then return end
 			local ok, ws = pcall(aux().state_interface, weapon, "weapon")
 			if not (ok and type(ws) == "table" and type(ws[field]) == "number") then return end
-			if own[weapon] == nil then own[weapon] = ws[field] end
+			local pad = ctx.pad or 0
+			local mine = own[pad] or {}
+			own[pad] = mine
+			if mine[weapon] == nil then mine[weapon] = ws[field] end
 			ws[field] = value
 		end,
-		remove = function()
-			for weapon, was in pairs(own) do
+		remove = function(ctx)
+			for weapon, was in pairs(own[ctx.pad or 0] or {}) do
 				local ok, ws = pcall(aux().state_interface, weapon, "weapon")
 				if ok and type(ws) == "table" then ws[field] = was end
 			end
-			own = {}
+			own[ctx.pad or 0] = nil
 		end,
 	})
 end
 weapon_factor_effect("aim_move_speed", "move_speed_aim")
 weapon_factor_effect("reload_move_speed", "move_speed_reload")
 
-effects.define({ id = "regen",
+effects.define({ id = "regen", per_player = true,
 	apply = function(ctx, value)
 		if ctx.unit then game.command(ctx.unit, "health", "set_health_decay", -value) end
 	end,
@@ -126,7 +129,7 @@ effects.define({ id = "regen",
 	end,
 })
 
-effects.define({ id = "shield",
+effects.define({ id = "shield", per_player = true,
 	apply = function(ctx, value)
 		if not ctx.unit then return end
 		game.command(ctx.unit, "shield", "set_shield_info", { shield = value, shield_regen = value / 10, shield_regen_delay = 1, armor_min = 0, armor_max = 0 })
@@ -141,15 +144,16 @@ effects.define({ id = "shield",
 })
 
 -- Enemies stop targeting this player. Seats and cutscenes turn targeting back on, so it's repeated.
-local hide_timer = 0
-effects.define({ id = "hidden",
+local hide_timer = setmetatable({}, { __mode = "k" })
+effects.define({ id = "hidden", per_player = true,
 	apply = function(ctx)
 		if ctx.unit then game.command(ctx.unit, "enemy_target", "disable") end
 	end,
 	frame = function(ctx, _, dt)
-		hide_timer = hide_timer + dt
-		if hide_timer >= 1 and ctx.unit then
-			hide_timer = 0
+		if not ctx.unit then return end
+		hide_timer[ctx.unit] = (hide_timer[ctx.unit] or 0) + dt
+		if hide_timer[ctx.unit] >= 1 then
+			hide_timer[ctx.unit] = 0
 			game.command(ctx.unit, "enemy_target", "disable")
 		end
 	end,
@@ -209,7 +213,7 @@ local function set_armor(unit, low, high)
 	aux().queue_command_slave(unit, "health", "armor", data)
 end
 
-effects.define({ id = "armor",
+effects.define({ id = "armor", per_player = true,
 	apply = function(ctx, value)
 		local health = game.master(ctx.unit, "health")
 		if not health then return end
@@ -225,7 +229,7 @@ effects.define({ id = "armor",
 
 -- A value on a plain field, set by the component's command, with what was there given back.
 local function field_effect(id, component, command, field)
-	effects.define({ id = id,
+	effects.define({ id = id, per_player = true,
 		apply = function(ctx, value)
 			local state = game.master(ctx.unit, component)
 			if not state then return end
@@ -246,7 +250,7 @@ field_effect("deceleration", "mover", "deceleration", "deceleration")
 
 -- An on and off pair of one command.
 local function switch_effect(id, component, command, on, off)
-	effects.define({ id = id,
+	effects.define({ id = id, per_player = true,
 		apply = function(ctx)
 			if ctx.unit then game.command(ctx.unit, component, command, on) end
 		end,
@@ -261,7 +265,7 @@ switch_effect("ignore_slow", "mover", "ignore_slow", true, false)
 switch_effect("no_screen_leash", "mover", "keep_inside_screen", false, true)
 
 -- Getting out of a seat shows the model again, so the frame function looks.
-effects.define({ id = "hide_model",
+effects.define({ id = "hide_model", per_player = true,
 	apply = function(ctx)
 		if ctx.unit then game.command(ctx.unit, "customization", "set_visible", false) end
 	end,
@@ -286,7 +290,7 @@ local function armor_loaded()
 end
 
 -- The look only, in missions: armor values are the armor effect's. A player with the perk keeps it on the way out.
-effects.define({ id = "heavy_armor_look",
+effects.define({ id = "heavy_armor_look", per_player = true,
 	apply = function(ctx)
 		local state = game.master(ctx.unit, "customization")
 		if not state or not armor_loaded() then return end
@@ -303,7 +307,7 @@ local function boxed_color(c)
 end
 
 -- The outline a player shows through walls. value: { r, g, b }.
-effects.define({ id = "outline_color",
+effects.define({ id = "outline_color", per_player = true,
 	apply = function(ctx, value)
 		if ctx.unit then game.command(ctx.unit, "customization", "set_silhouette_color", boxed_color(value)) end
 	end,
@@ -354,7 +358,7 @@ local function immunity_effect(name)
 	local id = "immune_" .. name
 	if effects.defs[id] then return id end
 	local element = not status_settings(name)
-	effects.define({ id = id,
+	effects.define({ id = id, per_player = true,
 		apply = function(ctx)
 			if ctx.unit then game.command(ctx.unit, "status", element and "add_immunity_element" or "add_immunity_status", name) end
 		end,
@@ -368,10 +372,11 @@ local function immunity_effect(name)
 	return id
 end
 
--- name as in clear_status. Stays on across respawns, until on is false.
-function M.immune(name, on)
+-- name as in clear_status. Stays on across respawns, until on is false. pad: another player of this machine, by the
+-- number of their pad.
+function M.immune(name, on, pad)
 	if not (status_settings(name) or known_element(name)) then return false, "unknown_status" end
-	return effects.set(immunity_effect(name), on ~= false)
+	return effects.set(immunity_effect(name), on ~= false, pad)
 end
 
 function M.knockdown()
@@ -443,7 +448,7 @@ local respawn_seen, respawn_started = setmetatable({}, { __mode = "k" }), setmet
 -- the respawn point, with or without reinforcements left, alone or with others. It waits for the
 -- first drop, leaves a respawn the game has already started alone, and stops once the player
 -- extracts. value: true for 3 seconds, or the seconds before the drop.
-effects.define({ id = "auto_respawn",
+effects.define({ id = "auto_respawn", per_player = true,
 	frame = function(ctx, value)
 		local record = ctx.record
 		if ctx.name ~= "game" or type(record) ~= "table" then return end

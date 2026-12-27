@@ -5,6 +5,7 @@ New, changed or removed capabilities, one line each, brief and direct. The secti
 ## 1.63.0
 
 - New: `api.combat.scale_hits(fn)` changes what a hit costs by who lands it and on whom, shields included, and works together across mods: all factors multiply. `api.combat.unscale_hits(fn)` stops one.
+- New: Effects can be set for any player of a computer, not only the main one: `api.effects.set(id, value, pad)`, with a pad number, and `api.player.immune(name, on, pad)`. An effect of a mod takes part with `per_player = true`.
 
 ## 1.62.0
 

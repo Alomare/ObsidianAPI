@@ -330,7 +330,21 @@ api.effects.define({
 api.effects.set("mymod.moon_jump", true)
 ```
 
-`ctx` has `state`, `name` (of the state), `record` (this player's) and `unit` (their body). Any of them can be nil, between missions or while the player is in a hellpod. Give every effect a `remove`, so it can come off cleanly when the lobby stops being cleared. Start the id with your mod's name, so it doesn't clash with anyone else's.
+`ctx` has `state`, `name` (of the state), `record` (this player's), `unit` (their body) and `pad` (the number of their pad). Any of them can be nil, between missions or while the player is in a hellpod. Give every effect a `remove`, so it can come off cleanly when the lobby stops being cleared. Start the id with your mod's name, so it doesn't clash with anyone else's.
+
+#### More than one player on a computer
+
+Several players can share a computer, each on a pad. An effect belongs to the main one, unless the call names the pad of another:
+
+```lua
+for _, p in ipairs(api.game.all_avatars()) do
+  if p.owned then api.effects.set("regen", 2, p.record.pad_number) end
+end
+```
+
+`get`, `is_on`, `toggle` and `active` take the pad too, and so does `api.player.immune(name, on, pad)`. Each player has values of their own, which stay through respawns. A bot that plays as a player has a pad as well: `api.bots.all()` says which are bots, by their `record`.
+
+These work for every player: `infinite_stamina`, `speed`, `sprint_speed`, `throw_range`, `acceleration`, `deceleration`, `ignore_slow`, `no_screen_leash`, `aim_move_speed`, `reload_move_speed`, `regen`, `shield`, `armor`, `hidden`, `hide_model`, `heavy_armor_look`, `outline_color`, `auto_respawn` and the immunities. For the others, `set` with another player's pad answers `false, "not_per_player"`. An effect of a mod works for every player with `per_player = true` in its definition: the functions then run once for each, with that player in `ctx`.
 
 #### Every effect
 
@@ -485,7 +499,7 @@ Everything in this section acts on the player of this machine. Calls that take a
 | `damage(unit, power, opts)` | A hit on any Helldiver, a teammate's included. `opts.through_armor`, `opts.statuses` (status templates) and `opts.owner` (the unit it comes from) shape it |
 | `drop_carried()` | Drops whatever they carry, such as a hard drive |
 | `clear_status(name)` | Takes off a status, by template name or by element such as `"fire"` |
-| `immune(name, on)` | Keeps a status off across respawns, until `on` is `false` |
+| `immune(name, on, pad)` | Keeps a status off across respawns, until `on` is `false`. `pad` is [another player](#more-than-one-player-on-a-computer) of this computer |
 
 ```lua
 -- Never burn again.
@@ -2462,15 +2476,15 @@ Checked, recorded, reversible changes to the game's data tables. Every table sta
 
 ### api.effects
 
-Effects: named switches that stay on across respawns and missions. The game rebuilds component flags per mission and avatar state per spawn, so an effect is applied again whenever the state or the avatar changes. An effect has a value: false when off, true or a number when on. define{ id, apply = fn(ctx, value), remove = fn(ctx, value), frame = fn(ctx, value, dt) } ctx: state, name (of the state), record (local player), unit (avatar or nil).
+Effects: named switches that stay on across respawns and missions. The game rebuilds component flags per mission and avatar state per spawn, so an effect is applied again whenever the state or the avatar changes. An effect has a value: false when off, true or a number when on. define{ id, apply = fn(ctx, value), remove = fn(ctx, value), frame = fn(ctx, value, dt), per_player = true } ctx: state, name (of the state), record (the player's), unit (their avatar, or nil) and pad (their pad's number). An effect with per_player can also be set for another player of this machine, by the number of their pad (record.pad_number). Each player has values of their own, and the functions run once for each.
 
 - `api.effects.define(def)`
-- `api.effects.get(id)`
-- `api.effects.is_on(id)`
-- `api.effects.set(id, value)`: value false or nil switches it off. A changed value applies again.
-- `api.effects.toggle(id)`
-- `api.effects.clear()`
-- `api.effects.active()`
+- `api.effects.get(id, pad)`: pad: another player of this machine, by the number of their pad; the main player without it.
+- `api.effects.is_on(id, pad)`
+- `api.effects.set(id, value, pad)`: value false or nil switches it off. A changed value applies again. pad: another player of this machine, by the number of their pad. Answers false, "not_per_player" for an effect on the whole game.
+- `api.effects.toggle(id, pad)`
+- `api.effects.clear()`: Every effect off, of every player of this machine.
+- `api.effects.active(pad)`
 
 ### api.enemies
 
@@ -2759,7 +2773,7 @@ The local player: staying alive, moving, getting around, looking the part. Avata
 
 - `api.player.set_outline(r, g, b)`
 - `api.player.clear_status(name)`: The game indexes its template table with this name outside any pcall, so an unknown one is refused. name: a status template or an element such as "fire".
-- `api.player.immune(name, on)`: name as in clear_status. Stays on across respawns, until on is false.
+- `api.player.immune(name, on, pad)`: name as in clear_status. Stays on across respawns, until on is false. pad: another player of this machine, by the number of their pad.
 - `api.player.knockdown()`
 - `api.player.drop_carried()`: Drops what the player carries, such as a hard drive.
 - `api.player.heal_by(amount)`: Adds hitpoints, past the maximum if asked to: the game doesn't stop it here.
