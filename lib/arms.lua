@@ -33,6 +33,8 @@ local IS_SLOT = { primary_weapon = true, sidearm_weapon = true }
 -- has no field: the inventory spawns it straight from the saved loadout.
 local FIELDS = { primary_weapon_index = "primary_weapon" }
 local SHARE = "weapons"
+-- How a weapon fires: its settings' fully_automatic and semi_automatic. With both, a tap is one shot.
+local FIRE = { auto = { true, false }, semi = { false, true }, both = { true, true } }
 local LANGUAGES = { en = "en", fr = "fr", es = "es", bp = "pt-BR" }
 
 local defs = {}       -- by name
@@ -143,7 +145,8 @@ local function check(def, s)
 		if type(def.unit) ~= "string" or def.model ~= nil then return "bad_type" end
 		if not units.is_custom(def.unit) then return "not_available" end
 	end
-	if def.upgrades ~= nil and not (def.unit ~= nil and check_upgrades(def.upgrades)) then return "bad_type" end
+	if def.upgrades ~= nil and not (check_upgrades(def.upgrades) and (def.unit ~= nil or #def.upgrades == 0)) then return "bad_type" end
+	if def.fire ~= nil and not FIRE[def.fire] then return "bad_type" end
 	if def.icon ~= nil and type(def.icon) ~= "string" then return "bad_type" end
 	if def.icon_small ~= nil and type(def.icon_small) ~= "string" then return "bad_type" end
 	if def.icon_material ~= nil and (type(def.icon_material) ~= "string" or def.icon == nil) then return "bad_type" end
@@ -160,12 +163,25 @@ local function merged(def, base)
 	local out = {}
 	for k, v in pairs(base) do out[k] = v end
 	setmetatable(out, { __index = base })
-	if def.stats then
+	if def.stats or def.fire then
 		local from = base.weapon_info
 		local info = {}
 		for k, v in pairs(type(from) == "table" and from or {}) do info[k] = v end
-		for k, v in pairs(def.stats) do info[k] = v end
-		out.weapon_info = setmetatable(info, { __index = from })
+		for k, v in pairs(def.stats or {}) do info[k] = v end
+		local rest = from
+		local fire = FIRE[def.fire]
+		if fire then
+			info.attributes = clone(info.attributes) or {}
+			info.attributes.fully_automatic, info.attributes.semi_automatic = fire[1], fire[2]
+			-- The burst of a base's upgrade goes, unless the custom weapon asks for one.
+			info.burst_rounds = def.stats and def.stats.burst_rounds or nil
+			if type(from) == "table" then
+				rest = function(_, k)
+					if k ~= "burst_rounds" then return from[k] end
+				end
+			end
+		end
+		out.weapon_info = setmetatable(info, { __index = rest })
 	end
 	if def.icon then
 		local from = base.hud_info
@@ -396,7 +412,7 @@ local function make(def, s)
 	if e.id ~= nil then e.id = index end
 	list[index] = e
 	local record = { name = def.name, base = def.base, slot = slot, index = index, base_index = base_index,
-		base_path = base.unit_path, model = def.model, unit = def.unit, runs = def.runs, stats = clone(def.stats), icon = def.icon,
+		base_path = base.unit_path, model = def.model, unit = def.unit, runs = def.runs, stats = clone(def.stats), fire = def.fire, icon = def.icon,
 		icon_small = def.icon_small, unlock = def.unlock, cache = setmetatable({}, { __mode = "k" }) }
 	defs[def.name] = record
 	by_index[slot][index] = record
@@ -431,13 +447,15 @@ end
 --   upgrades     with unit: what the Arsenal sells for it, up to 8 of { name, title, description, icon (an
 --                icon the menus have, "weapon_upgrade_icon_melee"), cost (research points, 1 if nil), requires
 --                (the name of one before it), attributes (the attr_ bars it changes) }. What each does is in the
---                unit's settings file, under upgrade_info, in the same order. The base's if nil
+--                unit's settings file, under upgrade_info, in the same order. The base's if nil. An empty list
+--                is a weapon without upgrades, also with a model
 --   icon         a weapon icon the menus and the HUD have ("wepicon_shotgun_01"); icon_small for the HUD's
 --                small one. The base's if nil
 --   icon_material  with icon: a material the mod ships in the boot bundle that holds the icon, as a
 --                custom stratagem's
 --   stats        the weapon's numbers over the base's, as its weapon_info fields: power, firerate,
 --                magazine_capacity, magazines, reload_duration, range, spread_max, ...
+--   fire         "auto", "semi" or "both", in place of how the base fires
 --   attributes   the bars the menus show, as the game's attr_ fields (attr_power = 4)
 --   unlock       "base" (with its base, as when nil), "free", { rank = n } or "manual" (once
 --                api.weapons.unlock(name) is called), as a custom stratagem's
@@ -476,6 +494,12 @@ function M.of(unit)
 	if bound then return bound.def.name end
 	local look = unit and looks[unit]
 	return look and look.def.name or nil
+end
+
+-- The model drawn over a weapon unit, to paint or light it, or nil. It goes when the weapon goes.
+function M.model_of(unit)
+	local look = unit and looks[unit]
+	return look and alive(look.model) and look.model or nil
 end
 
 M.unlock, M.lock, M.is_unlocked, M.set_unlock = custom.unlock, custom.lock, custom.is_unlocked, custom.set_unlock
