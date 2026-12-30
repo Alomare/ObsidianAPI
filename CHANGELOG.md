@@ -7,8 +7,8 @@ New, changed or removed capabilities, one line each, brief and direct. The secti
 - New: `api.combat.scale_hits(fn)` changes what a hit costs by who lands it and on whom, shields included, and works together across mods: all factors multiply. `api.combat.unscale_hits(fn)` stops one.
 - New: Effects can be set for any player of a computer, not only the main one: `api.effects.set(id, value, pad)`, with a pad number, and `api.player.immune(name, on, pad)`. An effect of a mod takes part with `per_player = true`.
 - New: Custom weapons take `fire`, which makes a weapon automatic, semi-automatic or both, and `upgrades = {}` for a weapon without upgrades.
-- New: `api.weapons.model_of(unit)` is the model drawn over a custom weapon, for mods that change its colors.
-- New: `api.encyclopedia` adds pages and entries to the ship's Encyclopedia, with titles, texts, facts and pictures. Entries can stay unknown until `api.encyclopedia.discover(name)`. Pictures of mods get the screen lines of the game's pictures.
+- New: `api.weapons.model_of(unit)` is the model drawn over a custom weapon, for mods that change the colors of that model.
+- New: `api.encyclopedia` adds pages and entries to the Encyclopedia on the ship, with titles, texts, facts and pictures. Entries can stay unknown until `api.encyclopedia.discover(name)`. Pictures of mods get the same screen lines as the pictures of the game.
 
 ## 1.62.0
 
