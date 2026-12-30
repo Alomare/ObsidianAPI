@@ -19,6 +19,7 @@ INTERNAL = {
     "arms": {"install", "tick", "look", "undraw"},
     "wear": {"install", "tick", "from_save", "to_save"},
     "feats": {"install", "tick"},
+    "encyclopedia": {"install", "tick"},
     "bots": {"tick", "drive_all", "draw_names", "install", "allow_interact", "wants_reload", "rest_all", "spares",
              "encode_guests", "decode_guests"},
     "nav": {"frame", "set_zones", "new_route", "route", "safe_heading", "dive_safe", "detouring", "solid"},

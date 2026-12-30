@@ -51,6 +51,7 @@
     "lib/lobby.lua",
     "lib/map.lua",
     "lib/ui.lua",
+    "lib/encyclopedia.lua",
     "lib/nav.lua", "lib/brain.lua", "lib/bots.lua",
     "lib/audio.lua",
     "lib/music.lua",
@@ -60,6 +61,9 @@
     "lib/profiler.lua",
     "lib/bridge_vm.lua",
     "lib/bridge.lua"
+  ],
+  "resources": [
+    { "type": "texture", "name": "obsidian/encyclopedia/lines", "bundle": "9cf71054ea26dddf", "data": "res/encyclopedia_lines.texture" }
   ],
   "keybinds": [
     {

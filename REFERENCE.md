@@ -1515,6 +1515,59 @@ obsidian.hook("SomeMenuScreen", "draw", function(original, self, ...)
 end)
 ```
 
+### Entries in the Encyclopedia: api.encyclopedia
+
+| Call | What it does |
+|---|---|
+| `define(def)` | Adds a page or an entry to the ship's Encyclopedia. Answers `{ name }`, or nil and a reason |
+| `discover(name)` | The player found a `locked` entry: it can be read from now on, in later launches too |
+| `known(name)` | Whether the player can read an entry; nil for a name nobody made |
+| `list()` | What mods made so far: `{ name, group, known }` |
+
+An entry stands among the game's own and looks like them. Only this player sees it, so client mods may add entries, in any lobby.
+
+```lua
+api.encyclopedia.define({
+  name = "mymod_beast",
+  group = "bugs",
+  before = "enc_bug_boss_2",
+  title = { en = "Beast", fr = "Bête" },
+  description = "Lives in caves and comes out hungry.",
+  facts = { danger = "high", weapons = "jaws", resilience = "medium", armor = "heavy", { "Habitat", "Caves" } },
+  picture = "mymod_enc_beast",
+  picture_material = "mymod/encyclopedia",
+  locked = true,
+})
+
+-- when the player meets one
+api.encyclopedia.discover("mymod_beast")
+```
+
+`title` and `description` are a string, or one per language: `en`, `fr`, `es`, `["pt-BR"]`, `["zh-CN"]`, `ru`.
+
+**Where it goes.** `group` is the page: `"bugs"`, `"cyborgs"`, `"illuminates"`, `"helldivers"`, `"tactical"`, `"field"`, `"strategic"` or `"galaxy"`. Without a `group` the entry is a page of the first list, and other entries go in it with its name as their `group`. `before` and `after` name an entry to stand next to, a mod's or one of the game's, such as `enc_bug_tank`.
+
+**The facts** are the lines beside the picture. The game's four take one of the game's words, already translated, or any other words:
+
+| Fact | The game's words |
+|---|---|
+| `danger` | `none`, `negligible`, `low`, `medium`, `high`, `extreme` |
+| `weapons` | `none`, `talons`, `claws`, `jaws`, `poison`, `tentacles`, `firearms`, `chainfist`, `gatling_gun`, `cannon`, `nanotech`, `nanowall`, `electrowhip`, `erp` |
+| `resilience` | `low`, `medium`, `high`, `extreme` |
+| `armor` | `none`, `light`, `medium`, `heavy` |
+
+After them come lines of any kind, each `{ words, words }`.
+
+**The picture.** The game draws its pictures as on an old screen: pale lines over them and a band that rolls down. This library brings the texture of those lines, and [`encyclopedia.py`](https://github.com/Alomare/HD1-LuaModdingSkill/blob/main/tools/encyclopedia.py) makes a mod's pictures from PNG files so that they get the same look:
+
+```
+python encyclopedia.py --material mymod/encyclopedia --out res beast.png
+```
+
+It writes the files into `res`, and prints what goes in `resources` of `obsidian.json` and the two `picture` lines of each entry. Call `define` in the mod's main script: the menu has to know the material before the ship is drawn. Without a picture, or where the material is missing, the entry shows the game's empty one.
+
+**Locked entries** read Unknown until `discover`, then carry the game's mark for new ones until the player looks at them. That is kept with this library's own data, never in the game's save.
+
 ### Your settings in the pause menu: api.mod_settings
 
 The game's pause menu gets a **Mods** row under its own Settings. It opens a list of mods, and each mod's page is the game's own Settings screen with your rows: a name on the left, a value you change with the arrows or the mouse, and a line of help under them while one is selected. The row shows up once any page has a row. A row can also be one of your `obsidian.json` options, kept in step with Obsidian (below).
@@ -2486,6 +2539,15 @@ Effects: named switches that stay on across respawns and missions. The game rebu
 - `api.effects.toggle(id, pad)`
 - `api.effects.clear()`: Every effect off, of every player of this machine.
 - `api.effects.active(pad)`
+
+### api.encyclopedia
+
+The ship's Encyclopedia: pages and entries of mods, among the game's own and looking like them.
+
+- `api.encyclopedia.define(def)`: Makes a page or an entry of the Encyclopedia, for this player alone. def: name         its key, letters, digits and _ ("mymod_beast"); must be new title, description  its words: a string, or { en = ..., fr = ..., es = ..., ["pt-BR"] = ..., ["zh-CN"] = ..., ru = ... } group        the page it goes in: "bugs", "cyborgs", "illuminates", "helldivers", "tactical", "field", "strategic", "galaxy", or the name of a page a mod made. Without one it is a page of the first list before, after  the name of an entry to stand next to: a mod's, or one of the game's ("enc_bug_tank"); the end if neither is there facts        the lines beside the picture: { danger = "high", weapons = "claws", resilience = "low", armor = "heavy" }, each one of the game's words or any other words, then lines of any kind, { { "Habitat", "Caves" } } picture      the name of a picture the menus have ("encyclopedia_enemy_bug_tank"), or one of picture_material; without one the game's empty picture shows. An entry's is drawn 256 by 360, a page's 600 by 200 picture_material  a material the mod ships in the boot bundle that holds the picture locked       true for one that reads Unknown until api.encyclopedia.discover Answers { name }, or nil and a reason.
+- `api.encyclopedia.discover(name)`: The player found a locked entry: it can be read from now on, and is marked new until it was looked at. It stays found in later launches. false and "unknown" for a name nobody made.
+- `api.encyclopedia.known(name)`: Whether the player can read an entry a mod made; nil for a name nobody made.
+- `api.encyclopedia.list()`: What mods made so far: { name, group, known }.
 
 ### api.enemies
 

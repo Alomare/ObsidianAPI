@@ -1,4 +1,5 @@
 * text=auto eol=lf
+*.texture binary
 
 # Left out of the release zip.
 .github export-ignore

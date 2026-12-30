@@ -21,6 +21,7 @@ local lobby = obsidian.module("lib/lobby")
 local audio = obsidian.module("lib/audio")
 local music = obsidian.module("lib/music")
 local ui = obsidian.module("lib/ui")
+local encyclopedia = obsidian.module("lib/encyclopedia")
 local map = obsidian.module("lib/map")
 local bots = obsidian.module("lib/bots")
 local nav = obsidian.module("lib/nav")
@@ -85,6 +86,8 @@ obsidian.on_frame(function()
 	-- Custom weapons' looks, on this machine's players and the others', in any lobby: they only draw.
 	part("weapons", arms.tick, dt)
 	part("cosmetics", wear.tick, dt)
+	-- Entries of the Encyclopedia the player found, in any lobby.
+	part("encyclopedia", encyclopedia.tick)
 	-- Who left the lobby, and the last values they shared, once a second.
 	part("lobby", lobby.tick, dt)
 	-- Other machines' api.player.damage on this machine's players.
@@ -111,7 +114,7 @@ bridge.install({
 	game = game, effects = effects, edits = edits, console = console, data = data, catalog = catalog, world = world,
 	player = player, gear = gear, stratagems = stratagems, units = units, weapons = arms, perks = feats, cosmetics = wear,
 	enemies = enemies, mission = mission, progress = progress, events = events, combat = combat,
-	vehicles = vehicles, lobby = lobby, ui = ui, map = map, bots = bots, nav = nav, brain = brain, audio = audio,
+	vehicles = vehicles, lobby = lobby, ui = ui, encyclopedia = encyclopedia, map = map, bots = bots, nav = nav, brain = brain, audio = audio,
 	music = music, mod_settings = mod_settings, menu = menu, capture = capture, profiler = profiler,
 })
 -- A camera a mod takes (api.world.camera.take), in any lobby: only this player sees it.
@@ -120,6 +123,8 @@ world.install()
 mission.install()
 -- Custom helmets, armour and capes: only looks, in any lobby. The base goes out on the network.
 wear.install()
+-- Pages and entries of mods in the ship's Encyclopedia: only this player sees them, in any lobby.
+encyclopedia.install()
 
 -- Where a hit is worked out: what it costs (scaled only while api.combat.scale's effects are on, which
 -- an uncleared lobby takes off), and which player of this machine landed it, for api.combat.on_hit in
@@ -220,6 +225,7 @@ return {
 	vehicles = vehicles,
 	lobby = lobby,
 	ui = guard(ui, { "hint", "open", "close", "menus", "chat" }),
+	encyclopedia = encyclopedia,
 	map = map,
 	bots = guard(bots, { "all", "dead", "hazards", "free_pads", "humans", "guests", "player_aboard", "nearest" }),
 	nav = nav,
