@@ -497,13 +497,71 @@ end
 -- moving: walking, sprinting, prone, aiming. All functions multiply, on top of the speed effect.
 function M.scale_speed(fn) return factors.add("speed", fn) end
 
--- fn(unit) answers what a hit costs a Helldiver, after armor: 0.9 for 10% less, 1 or nil for no change. All
--- functions multiply, with api.combat.scale too. Each machine works out hits on the others' Helldivers as
--- well, and the lowest count stands, so answer the same on every machine: from what a player wears, say.
+-- fn(unit, hit) answers what a hit costs a Helldiver, after armor: 0.9 for 10% less, 1 or nil for no change. All
+-- functions multiply, with api.combat.scale too. hit: owner_unit (who is behind it: a Helldiver, an enemy, or nil),
+-- attacker_unit (the weapon, the grenade, the enemy), kind ("melee", "explosion", "flame" for a flamethrower's fire,
+-- "status" for a tick of a burn or a poison, nil for bullets, beams, arcs and the rest) and element ("fire", "poison",
+-- "lightning"..., of the damage or of the status it leaves, or nil). hit is nil when the game only asks what a hit
+-- would cost. Each machine works out hits on the others' Helldivers as well, and the lowest count stands, so answer
+-- the same on every machine: from what a player wears, say.
 function M.scale_damage(fn) return factors.add("damage", fn) end
 
--- Stops a function given to scale_speed or scale_damage.
+-- fn(unit, element) answers how much of a slow a Helldiver feels: 0.5 for half of it, 1 or nil for no change. element:
+-- "poison", "lightning", "environment" (deep snow and water), "physical" (barbed wire) or "generic_stun". Asked when a
+-- slow starts, on the machine that runs the Helldiver.
+function M.scale_slow(fn) return factors.add("slow", fn) end
+
+-- fn(unit) answers the hitpoints a Helldiver gets back each second, on top of the game's and the regen effect: 1, or nil
+-- for none; below 0 it hurts. Those of all functions add up. As the game's, it does nothing for a downed Helldiver.
+-- Asked every frame for each Helldiver this machine runs, so keep it quick.
+function M.add_regen(fn) return factors.add("regen", fn) end
+
+-- fn(unit) answers how far enemies on patrol notice a Helldiver and raise the alarm: 0.75 for a quarter less, 1 or nil
+-- for no change. The host's machine runs most enemies, so answer the same on every machine.
+function M.scale_detection(fn) return factors.add("detection", fn) end
+
+-- Stops a function given to scale_speed, scale_damage, scale_slow, add_regen or scale_detection.
 function M.unscale(fn) return factors.remove(fn) end
+
+-- A shield around a Helldiver of this machine for some seconds, with the game's bubble. A shield they wear is put aside
+-- and comes back as it was; one they put on meanwhile stays. points: up to 32767. Again while it is up: full and for the
+-- whole time. The game turns a downed Helldiver's shield off.
+local bubbles = {}
+function M.bubble(points, seconds, unit)
+	if type(points) ~= "number" or type(seconds) ~= "number" then return false, "bad_type" end
+	if not (points >= 1 and points <= 32767 and seconds > 0) then return false, "out_of_range" end
+	local why
+	unit, why = my_unit(unit)
+	if not unit then return false, why end
+	local s = game.master(unit, "shield")
+	if not s then return false, "not_yours" end
+	points = math.floor(points)
+	local b = bubbles[unit] or { shield = s.max_shieldpoints or 0, points = s.shieldpoints or 0, regen = s.shield_regen or 0, delay = s.shield_regen_delay or 0,
+		armor_min = s.armor_min or 0, armor_max = s.armor_max or 0, on = s.shield_activated == true }
+	bubbles[unit] = b
+	b.left, b.max = seconds, points
+	game.command(unit, "shield", "set_shield_info", { shield = points, shield_regen = 0, shield_regen_delay = 0, armor_min = 0, armor_max = 0 })
+	game.command(unit, "shield", "set_shieldpoints", points)
+	game.command(unit, "shield", "set_shield_activated", true)
+	return true
+end
+
+local function tick_bubbles(dt)
+	for unit, b in pairs(bubbles) do
+		b.left = b.left - dt
+		local s = game.global("Unit").alive(unit) and game.master(unit, "shield")
+		if not s then
+			bubbles[unit] = nil
+		elseif b.left <= 0 then
+			bubbles[unit] = nil
+			if s.max_shieldpoints == b.max then
+				game.command(unit, "shield", "set_shield_info", { shield = b.shield, shield_regen = b.regen, shield_regen_delay = b.delay, armor_min = b.armor_min, armor_max = b.armor_max })
+				game.command(unit, "shield", "set_shieldpoints", b.points)
+				game.command(unit, "shield", "set_shield_activated", b.on)
+			end
+		end
+	end
+end
 
 -- Damage to any Helldiver. A hit on a Helldiver is worked out on the machine that plays the body, so a
 -- teammate's goes there: through the lobby's member data, under one key of this library's own, and
@@ -614,7 +672,11 @@ end
 -- this machine's players land here.
 function M.tick()
 	local st = game.state()
-	if not game.in_mission() then return end
+	if not game.in_mission() then
+		if next(bubbles) then bubbles = {} end
+		return
+	end
+	if next(bubbles) then tick_bubbles(game.global("ENGINE_DT") or 0.016) end
 	local mission = mission_of(st)
 	if damage.mission ~= mission then
 		damage.mission, damage.list = mission, {}

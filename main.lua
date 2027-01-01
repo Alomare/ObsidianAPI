@@ -36,6 +36,7 @@ local menu = obsidian.module("lib/menu")
 local capture = obsidian.module("lib/capture")
 local profiler = obsidian.module("lib/profiler")
 local bridge = obsidian.module("lib/bridge")
+local factors = obsidian.module("lib/factors")
 
 -- Each part of the frame runs through the loader's profiler (obsidian.profiler.measure), so the Script
 -- Profiler and its log say which part of this library costs. Without measuring it is a plain call.
@@ -179,7 +180,22 @@ if game.session_mode then
 	obsidian.hook("ShieldComponent", "calculate_damage", combat.shield)
 	obsidian.hook("ShieldComponent", "command_master", combat.shield_command)
 	obsidian.hook("ShieldComponent", "filter_slave_command", combat.shield_command)
-	obsidian.hook("MoverComponent", "update_masters", obsidian.module("lib/factors").movers)
+	obsidian.hook("MoverComponent", "update_masters", factors.movers)
+	obsidian.hook("HealthComponent", "update_masters", factors.healing)
+	obsidian.hook("EnemyUtility", "check_alert", factors.detecting)
+	for _, name in ipairs({ "FirearmComponent", "FlameweaponComponent", "LauncherComponent" }) do
+		obsidian.hook(name, "command_master", factors.reloading)
+	end
+	obsidian.hook("BeamweaponComponent", "command_master", factors.beam_reloading)
+	obsidian.hook("BeamweaponComponent", "command_slave", factors.beam_reloading)
+	obsidian.hook("InventoryComponent", "command_master", factors.inventory)
+	obsidian.on_require("lua/settings/status_settings", function()
+		local statuses = rawget(_G, "StatusSettings")
+		if type(statuses) ~= "table" then return end
+		obsidian.hook(statuses.slow, "activate_master", factors.slowing)
+		obsidian.hook(statuses.burn, "update_master", factors.ticking)
+		obsidian.hook(statuses.damage, "update_master", factors.ticking)
+	end)
 
 	obsidian.hook("StratagemsDisabledAreaComponent", "is_unit_inside_any_area", function(original, ...)
 		if effects.is_on("ignore_jammers") then return false end

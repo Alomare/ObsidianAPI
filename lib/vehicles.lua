@@ -17,8 +17,13 @@ function M.current()
 	return gear.current_vehicle()
 end
 
--- The vehicle this player is driving, once it's theirs.
-function M.driven()
+-- The vehicle a Helldiver drives. unit: the main player's without it, and then only once the vehicle is theirs, a
+-- moment after getting in; any Helldiver, on any machine, with it.
+function M.driven(unit)
+	if unit then
+		local v = M.seat_of(unit)
+		return v and M.driver_of(v) == unit and v or nil
+	end
 	local v = M.current()
 	if v and game.master(v, "vehicle") then return v end
 	return nil
@@ -148,6 +153,14 @@ end
 local function seat_state(v)
 	if not alive(v) then return nil end
 	return shared(v, "seat")
+end
+
+-- Who drives a vehicle: the Helldiver in the seat that steers, on any machine, or nil.
+function M.driver_of(v)
+	local s = seat_state(v)
+	local settings = s and settings_of(v)
+	local who = settings and settings.vehicle_info and s.seated_units and s.seated_units[1]
+	return alive(who) and who or nil
 end
 
 -- The settings of one seat of a vehicle (seat_info), or nil.

@@ -844,6 +844,37 @@ function M.arc(points, opts)
 	return true
 end
 
+-- The guis of M.ground by material, and the metres it draws over the ground.
+local ground = { state = nil, guis = {} }
+M.GROUND_LIFT = 0.06
+
+-- A picture flat on the ground for this frame, such as a ring around a place: call it every frame it should show. Only
+-- this machine sees it, and it draws over what stands there. material: a material the mod ships, listed in its manifest; picture:
+-- the name of a picture in it. One that isn't deployed can end the game. pos: its middle, a vector or { x, y, z }; radius:
+-- half its width in metres, up to 200. opts.color: { r, g, b } from 0 to 1, multiplied with the picture's; opts.alpha: 0 to 1.
+function M.ground(material, picture, pos, radius, opts)
+	local at = vector(pos)
+	if type(material) ~= "string" or type(picture) ~= "string" or not at or not finite(radius) then return false, "bad_type" end
+	if radius <= 0 or radius > 200 then return false, "out_of_range" end
+	local world = particle_world()
+	if not world then return false, "not_in_mission" end
+	local st, V3, V2, M4 = game.state(), game.global("Vector3"), game.global("Vector2"), game.global("Matrix4x4")
+	-- A gui goes with its world.
+	if ground.state ~= st then ground.state, ground.guis = st, {} end
+	local gui = ground.guis[material]
+	if not gui then
+		gui = game.global("World").create_world_gui(world, M4.identity(), 1, 1, "immediate", "material", material)
+		ground.guis[material] = gui
+	end
+	opts = type(opts) == "table" and opts or {}
+	local c = type(opts.color) == "table" and opts.color or { 1, 1, 1 }
+	local color = game.global("Color")(255 * (tonumber(opts.alpha) or 1), 255 * (tonumber(c[1]) or 1), 255 * (tonumber(c[2]) or 1), 255 * (tonumber(c[3]) or 1))
+	-- A picture lies in the x and z of its transform: on its back for the ground.
+	local tm = M4.from_quaternion_position(game.global("Quaternion").axis_angle(V3(1, 0, 0), -math.pi / 2), V3(at.x, at.y, at.z + M.GROUND_LIFT))
+	game.global("Gui").bitmap_3d_uv(gui, picture, V2(0, 0), V2(1, 1), tm, V3(-radius, -radius, 0), 1, V2(2 * radius, 2 * radius), color)
+	return true
+end
+
 -- Effects on units: handle -> { world, particles, unit }.
 local attached, last_handle = {}, 0
 

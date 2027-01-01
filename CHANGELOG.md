@@ -2,6 +2,16 @@
 
 New, changed or removed capabilities, one line each, brief and direct. The section of a release becomes the notes of that release.
 
+## 1.64.0
+
+- New: `api.player.scale_slow(fn)`, `api.player.add_regen(fn)` and `api.player.scale_detection(fn)` change how much of a slow a Helldiver feels, the health they get back each second, and from how far enemies on patrol raise the alarm.
+- New: `api.gear.scale_reload(fn)` and `api.gear.scale_swap(fn)` change how fast a Helldiver reloads each weapon and changes weapons. `api.stratagems.scale_cooldown(fn)` changes cooldowns by stratagem. As with the other factors, those of all mods count together.
+- New: `api.player.bubble(points, seconds, unit)` puts a shield around a player for some seconds.
+- New: `api.world.ground(material, picture, pos, radius, opts)` draws a picture flat on the ground, such as a ring around a place.
+- New: `api.vehicles.driver_of(v)` is the Helldiver who drives a vehicle.
+- Changed: The functions of `api.player.scale_damage` also get the hit: who is behind it, whether it is melee, an explosion, a flame or a status, and the element.
+- Changed: `api.vehicles.driven(unit)` takes any Helldiver, on any machine.
+
 ## 1.63.0
 
 - New: `api.combat.scale_hits(fn)` changes what a hit costs by who lands it and on whom, shields included, and works together across mods: all factors multiply. `api.combat.unscale_hits(fn)` stops one.

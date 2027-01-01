@@ -499,6 +499,7 @@ Everything in this section acts on the player of this machine. Calls that take a
 | `damage(unit, power, opts)` | A hit on any Helldiver, a teammate's included. `opts.through_armor`, `opts.statuses` (status templates) and `opts.owner` (the unit it comes from) shape it |
 | `drop_carried()` | Drops whatever they carry, such as a hard drive |
 | `clear_status(name)` | Takes off a status, by template name or by element such as `"fire"` |
+| `bubble(points, seconds, unit)` | A shield around a player of this computer for some seconds. A shield pack they wear comes back as it was |
 | `immune(name, on, pad)` | Keeps a status off across respawns, until `on` is `false`. `pad` is [another player](#more-than-one-player-on-a-computer) of this computer |
 
 ```lua
@@ -527,7 +528,32 @@ api.player.scale_damage(function(unit) if wears_heavy(unit) then return 0.85 end
 api.combat.scale_hits(function(owner, victim) if wears_heavy(owner) then return 1.05 end end)
 ```
 
-The first two ask about every Helldiver, and `scale_hits` about who lands a hit and its victim, a Helldiver or an enemy. All answers multiply, `api.player.unscale(fn)` and `api.combat.unscale_hits(fn)` stop one, and they need a session mod.
+Every mod with an answer counts, and the answers multiply. A function that answers nil changes nothing. They need a session mod.
+
+| Call | Your function gets | Its answer |
+|---|---|---|
+| `api.player.scale_speed(fn)` | `unit` | How fast a Helldiver moves |
+| `api.player.scale_damage(fn)` | `unit`, `hit` | What a hit costs a Helldiver |
+| `api.player.scale_slow(fn)` | `unit`, `element` | How much of a slow a Helldiver feels |
+| `api.player.add_regen(fn)` | `unit` | Hitpoints a second they get back. These add up |
+| `api.player.scale_detection(fn)` | `unit` | From how far enemies on patrol raise the alarm at them |
+| `api.gear.scale_reload(fn)` | `unit`, `slot`, `weapon` | How fast they reload: 1.15 is 15% faster |
+| `api.gear.scale_swap(fn)` | `unit` | How fast they change weapons |
+| `api.stratagems.scale_cooldown(fn)` | `unit`, `stratagem` | How long the cooldown of a stratagem is |
+| `api.combat.scale_hits(fn)` | `owner`, `victim` | What a hit costs its victim, a Helldiver, an enemy or a vehicle, by who lands it |
+
+`api.player.unscale(fn)`, `api.gear.unscale(fn)`, `api.stratagems.unscale(fn)` and `api.combat.unscale_hits(fn)` stop one.
+
+The `hit` of `scale_damage` says what it is: `owner_unit` (who is behind it), `attacker_unit`, `kind` (`"melee"`, `"explosion"`, `"flame"`, `"status"` for a tick of a burn or a poison, or nil) and `element` (`"fire"`, `"poison"` and others, or nil). `hit` itself is nil when the game only asks what a hit would cost.
+
+```lua
+-- Half the damage of explosions for whoever wears the plates, a friend's grenade included.
+api.player.scale_damage(function(unit, hit)
+  if hit and hit.kind == "explosion" and wears_plates(unit) then return 0.5 end
+end)
+```
+
+Every machine works out the hits on every Helldiver, and the host runs most enemies, so `scale_damage`, `scale_detection` and `scale_hits` have to answer the same on all of them. What a player wears is known everywhere. Share anything else with `api.lobby.share`.
 
 ### Looks
 
@@ -601,7 +627,8 @@ Drones dock while their player sits in a vehicle, and go when the player dies.
 |---|---|
 | `current()` | The vehicle the player is in, or nil |
 | `driving()` | `true` while they drive it |
-| `driven()` | The vehicle they're driving, once it's theirs (a moment after getting in) |
+| `driven(unit)` | The vehicle they're driving, once it's theirs (a moment after getting in). With `unit`, the one that Helldiver drives, on any machine |
+| `driver_of(v)` | The Helldiver who drives a vehicle, or nil |
 | `repair()`, `refill()` | Repairs it, or refills its weapons |
 | `near(pos, radius)`, `nearest(pos, radius)` | Vehicles, exosuits and mannable turrets within `radius` (10 metres) of a position or the player, nearest first, or the nearest one |
 | `kind(v)` | `"exosuit"`, `"apc"`, `"bike"`, `"tank"` or `"turret"` |
@@ -1132,6 +1159,14 @@ sample:remove()
 ```
 
 The unit has to be in a package the level has loaded, or the game stops. A mission's research samples, `gameobjects/flare_01` and the enemies of a loaded faction are safe.
+
+`api.world.ground(material, picture, pos, radius, opts)` draws a picture of your mod flat on the ground for one frame, such as a ring around a place, so call it every frame. It shows on this machine only and over what stands there. `material` is a material the mod ships, listed in its manifest, and `picture` the name of a picture in it: one that isn't deployed can end the game. `opts.color` is `{ r, g, b }` and `opts.alpha` a number, all from 0 to 1.
+
+```lua
+obsidian.on_frame(function()
+  if api.game.in_mission() then api.world.ground("mymod/marks", "mymod_ring", api.world.placement(api.game.my_unit()), 5, { color = { 1, 0.4, 0.2 } }) end
+end)
+```
 
 `api.world.clear_decals()` cleans the marks shots and blasts leave on the ground.
 
@@ -2238,7 +2273,7 @@ A session mod's hooks, frame functions, effects and edits stop while the lobby i
 
 <!-- Everything below is generated by tools/reference.py from the source. Don't edit it by hand. -->
 
-## Every call (Obsidian API 1.63.0)
+## Every call (Obsidian API 1.64.0)
 
 Each table of `api`, its calls in the order of the source, and the comment above each one. `bot:`, `drone:`, `prop:`, `marker:` and `page:` are methods of what `api.bots.add`, `api.gear.add_drone`, `api.world.prop`, `api.map.marker` and `api.mod_settings.page` answer, and under `api.menu`, of the page a build gets. Where this list and the guide above disagree, this list is right.
 
@@ -2653,6 +2688,9 @@ Weapons, ammunition, grenades, perks, backpacks and vehicles of the local player
 - `api.gear.refresh()`: Fields cached on live weapons take a settings change when reloaded this way. Loaded rounds stay, so a bigger magazine shows after the next reload.
 - `api.gear.hurts(weapon, target)`: The damage one hit of a weapon does to a target after armor, as the game works it out: square (the hit meets armor_min), glancing (armor_max) and on the target's weak spot (the lowest armor, from the body parts with armor of their own). 0 means the weapon can't hurt it there. A gun's bullet or pellet with the weapon's armor piercing; a weapon that explodes adds the blast at the center, which always lands square; a launcher counts what it fires. A beam or a flamethrower answers per second. Critical hits don't count. weapon: a weapon unit (api.gear.weapons_of). Answers the three numbers, or nil and "no_weapon" or "no_target" (a unit with no health).
 - `api.gear.blast(weapon)`: The blast of what a weapon fires, in metres, by the settings: the weapon's own explosion (the EAT, the recoilless rifle, the plasma guns) or the one of what it launches (grenades, missiles). Answers the radius, or nil for a weapon with no blast. weapon: a weapon unit (api.gear.weapons_of).
+- `api.gear.scale_reload(fn)`: fn(unit, slot, weapon) answers how fast a Helldiver reloads a weapon: 1.15 for 15% faster, 1 or nil for no change. slot: primary_weapon, sidearm_weapon or support_weapon, or nil; weapon: its unit. Asked as a reload starts, for every weapon with magazines or heat sinks, on the machine that runs the Helldiver; a beam weapon's on the others too. Answer the same on every machine. All functions multiply.
+- `api.gear.scale_swap(fn)`: fn(unit) answers how fast a Helldiver changes weapons: 1.25 for 25% faster, 1 or nil for no change. Asked as the change starts, on the machine that runs the Helldiver. All functions multiply.
+- `api.gear.unscale(fn)`: Stops a function given to scale_reload or scale_swap.
 - `api.gear.weapons_of(owner)`: The weapons a player's unit holds: { unit, component, slot, info }, where slot is primary_weapon, sidearm_weapon or support_weapon, and info the weapon's settings before any tuning. owner: nil for the main player.
 - `api.gear.tune(unit, component, changes)`: changes: { field = factor } on a number of its settings, { attribute = true or false } on one of its attributes. It replaces the tuning before; {} takes it all off. It reaches only this machine's own weapons, and each player runs it for theirs. component "melee" tunes the weapon's melee attack: power, and duration and delay for how soon it hits and the next can start.
 
@@ -2847,8 +2885,12 @@ The local player: staying alive, moving, getting around, looking the part. Avata
 - `api.player.heal_everyone()`: Helping teammates goes through the owner, with the game's own requests.
 - `api.player.revive_everyone()`
 - `api.player.scale_speed(fn)`: fn(unit) answers how fast a Helldiver moves: 1.1 for 10% faster, 1 or nil for no change. Asked every frame for each Helldiver this machine runs, the bots among them, so keep it quick. It covers every way of moving: walking, sprinting, prone, aiming. All functions multiply, on top of the speed effect.
-- `api.player.scale_damage(fn)`: fn(unit) answers what a hit costs a Helldiver, after armor: 0.9 for 10% less, 1 or nil for no change. All functions multiply, with api.combat.scale too. Each machine works out hits on the others' Helldivers as well, and the lowest count stands, so answer the same on every machine: from what a player wears, say.
-- `api.player.unscale(fn)`: Stops a function given to scale_speed or scale_damage.
+- `api.player.scale_damage(fn)`: fn(unit, hit) answers what a hit costs a Helldiver, after armor: 0.9 for 10% less, 1 or nil for no change. All functions multiply, with api.combat.scale too. hit: owner_unit (who is behind it: a Helldiver, an enemy, or nil), attacker_unit (the weapon, the grenade, the enemy), kind ("melee", "explosion", "flame" for a flamethrower's fire, "status" for a tick of a burn or a poison, nil for bullets, beams, arcs and the rest) and element ("fire", "poison", "lightning"..., of the damage or of the status it leaves, or nil). hit is nil when the game only asks what a hit would cost. Each machine works out hits on the others' Helldivers as well, and the lowest count stands, so answer the same on every machine: from what a player wears, say.
+- `api.player.scale_slow(fn)`: fn(unit, element) answers how much of a slow a Helldiver feels: 0.5 for half of it, 1 or nil for no change. element: "poison", "lightning", "environment" (deep snow and water), "physical" (barbed wire) or "generic_stun". Asked when a slow starts, on the machine that runs the Helldiver.
+- `api.player.add_regen(fn)`: fn(unit) answers the hitpoints a Helldiver gets back each second, on top of the game's and the regen effect: 1, or nil for none; below 0 it hurts. Those of all functions add up. As the game's, it does nothing for a downed Helldiver. Asked every frame for each Helldiver this machine runs, so keep it quick.
+- `api.player.scale_detection(fn)`: fn(unit) answers how far enemies on patrol notice a Helldiver and raise the alarm: 0.75 for a quarter less, 1 or nil for no change. The host's machine runs most enemies, so answer the same on every machine.
+- `api.player.unscale(fn)`: Stops a function given to scale_speed, scale_damage, scale_slow, add_regen or scale_detection.
+- `api.player.bubble(points, seconds, unit)`
 - `api.player.damage(unit, power, opts)`: A hit on any Helldiver, a teammate on another machine included, which lands on the machine that plays the body a moment later. unit: any player's body. power: as a hit's, 0 to 10000. opts.through_armor: no armor stops it. opts.statuses: status templates that go with it. opts.owner: the unit the hit comes from, such as an enemy, for this machine's own players. Answers true once the hit is landed or on its way.
 - `api.player.lives()`
 - `api.player.set_lives(n)`: Only through the game's setter: the value is under the tamper check. Lives count only alone.
@@ -2883,6 +2925,8 @@ The player's own save: unlocks, upgrades and samples. Obsidian leaves personal p
 
 Stratagems: cooldowns, uses, call-in time and getting one without the arrows.
 
+- `api.stratagems.scale_cooldown(fn)`: fn(unit, stratagem) answers how long a stratagem's cooldown is for a Helldiver: 0.85 for 15% shorter, 1 or nil for no change. stratagem: the game's settings of it, with name and stratagem_type ("offensive", "defensive", "supply" or "special"). Asked as the beacon is thrown, on the machine that runs the Helldiver. All functions multiply, with the game's perk too.
+- `api.stratagems.unscale(fn)`: Stops a function given to scale_cooldown.
 - `api.stratagems.select(id)`: id: the index in LoadoutSettings.stratagems.
 - `api.stratagems.reset_cooldowns()`
 - `api.stratagems.refill_uses()`
@@ -2932,10 +2976,11 @@ New networked units: a unit a mod ships, made known to the game as one of its ow
 The vehicle under the player. Driving makes a vehicle this peer's, a moment after getting in, so these effects wait for that, and each one takes back what it changed when the player gets out. Speed goes through the mover's multiplier, as the player's own speed does. The mover's speed itself is under the tamper check.
 
 - `api.vehicles.current()`
-- `api.vehicles.driven()`: The vehicle this player is driving, once it's theirs.
+- `api.vehicles.driven(unit)`: The vehicle a Helldiver drives. unit: the main player's without it, and then only once the vehicle is theirs, a moment after getting in; any Helldiver, on any machine, with it.
 - `api.vehicles.driving()`
 - `api.vehicles.repair`
 - `api.vehicles.refill`
+- `api.vehicles.driver_of(v)`: Who drives a vehicle: the Helldiver in the seat that steers, on any machine, or nil.
 - `api.vehicles.seat_settings(v, index)`: The settings of one seat of a vehicle (seat_info), or nil.
 - `api.vehicles.kind(v)`: What a vehicle is: "exosuit", "apc", "bike", "tank" (the tank destroyer, driven a track on each stick), or "turret" (a mannable turret). nil for a unit with no seats.
 - `api.vehicles.seats(v)`: The seats of a vehicle in the game's order: { index, name, drives, unit, free, weapons } each. drives is true for the seat that steers, unit is who sits there (nil for nobody), free is true for an empty seat the game lets someone into, and weapons lists the guns that seat fires: { unit, trigger } each, where trigger is "primary" (the fire button) or "secondary" (the second trigger: the tank's machine gun, an exosuit's left arm, the first exosuit's grenades). {} for a unit with no seats.
@@ -2986,6 +3031,8 @@ Time, camera, HUD, the look of the world, and finding a place in it. The camera 
 - `api.world.EFFECTS`: The effects a mod may draw, by name. Each is in mission_common, which every mission loads: a particle effect that isn't loaded crashes the game. arc and tesla are bolts, drawn from one point to another (the arc weapons' lightning, and the Tesla Tower's); shock and enemy_shock are the crackle the game shows on a shocked Helldiver and a shocked enemy, which run until taken off.
 - `api.world.MAX_ARC_POINTS`: The longest path one arc() draws.
 - `api.world.arc(points, opts)`: A bolt along a path, from each point to the next, as the arc weapons draw theirs. Only this player sees it, and it does no damage. points: 2 to MAX_ARC_POINTS vectors or { x, y, z }. opts.effect: "arc" (the default) or "tesla"; opts.size: the bolt's thickness, 0.1 to 5, 1 when left out.
+- `api.world.GROUND_LIFT`
+- `api.world.ground(material, picture, pos, radius, opts)`: A picture flat on the ground for this frame, such as a ring around a place: call it every frame it should show. Only this machine sees it, and it draws over what stands there. material: a material the mod ships, listed in its manifest; picture: the name of a picture in it. One that isn't deployed can end the game. pos: its middle, a vector or { x, y, z }; radius: half its width in metres, up to 200. opts.color: { r, g, b } from 0 to 1, multiplied with the picture's; opts.alpha: 0 to 1.
 - `api.world.attach_effect(unit, effect, node)`: Puts a running effect on a unit, following it, as the game puts the shock crackle on a body: on the unit's `node` ("boss", the body's centre, when it has one, else the root). Only this player sees it. effect: "shock", "enemy_shock", "fire", "poison", "confuse" or "stun". A handle for detach_effect, or false and a reason.
 - `api.world.detach_effect(handle)`: Takes an effect from attach_effect off. With its unit or its mission gone, the game has already removed it, and the handle is only forgotten.
 - `api.world.clear_decals()`

@@ -4,6 +4,7 @@ local effects = obsidian.module("lib/effects")
 local edits = obsidian.module("lib/edits")
 local catalog = obsidian.module("lib/catalog")
 local custom = obsidian.module("lib/custom")
+local factors = obsidian.module("lib/factors")
 
 -- bot_queues: the arrow queues of bots' characters, which lib/bots.lua fills in as they enter codes.
 local M = { selected = nil, bot_queues = setmetatable({}, { __mode = "k" }) }
@@ -15,6 +16,14 @@ M.unlock, M.lock, M.is_unlocked, M.set_unlock = custom.unlock, custom.lock, cust
 M.hide, M.unhide, M.is_hidden = custom.hide, custom.unhide, custom.is_hidden
 M.carry, M.uncarry, M.is_carried = custom.carry, custom.uncarry, custom.is_carried
 M.share_cooldown, M.unshare_cooldown, M.is_shared = custom.share_cooldown, custom.unshare_cooldown, custom.is_shared
+
+-- fn(unit, stratagem) answers how long a stratagem's cooldown is for a Helldiver: 0.85 for 15% shorter, 1 or nil for no
+-- change. stratagem: the game's settings of it, with name and stratagem_type ("offensive", "defensive", "supply" or
+-- "special"). Asked as the beacon is thrown, on the machine that runs the Helldiver. All functions multiply, with the
+-- game's perk too.
+function M.scale_cooldown(fn) return factors.add("cooldown", fn) end
+-- Stops a function given to scale_cooldown.
+function M.unscale(fn) return factors.remove(fn) end
 
 local function my_unit()
 	local unit = game.my_unit()

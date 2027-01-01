@@ -2,6 +2,7 @@
 local game = obsidian.module("lib/game")
 local effects = obsidian.module("lib/effects")
 local catalog = obsidian.module("lib/catalog")
+local factors = obsidian.module("lib/factors")
 
 local M = {}
 
@@ -550,6 +551,19 @@ function M.blast(weapon)
 	if radius and radius > 0 then return radius end
 	return nil
 end
+
+-- fn(unit, slot, weapon) answers how fast a Helldiver reloads a weapon: 1.15 for 15% faster, 1 or nil for no change.
+-- slot: primary_weapon, sidearm_weapon or support_weapon, or nil; weapon: its unit. Asked as a reload starts, for every
+-- weapon with magazines or heat sinks, on the machine that runs the Helldiver; a beam weapon's on the others too. Answer
+-- the same on every machine. All functions multiply.
+function M.scale_reload(fn) return factors.add("reload", fn) end
+
+-- fn(unit) answers how fast a Helldiver changes weapons: 1.25 for 25% faster, 1 or nil for no change. Asked as the
+-- change starts, on the machine that runs the Helldiver. All functions multiply.
+function M.scale_swap(fn) return factors.add("swap", fn) end
+
+-- Stops a function given to scale_reload or scale_swap.
+function M.unscale(fn) return factors.remove(fn) end
 
 -- The weapons a player's unit holds: { unit, component, slot, info }, where slot is primary_weapon,
 -- sidearm_weapon or support_weapon, and info the weapon's settings before any tuning. owner: nil for

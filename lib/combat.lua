@@ -16,16 +16,16 @@ local function nothing() end
 effects.define({ id = "damage_to_players", remove = nothing })
 effects.define({ id = "damage_to_enemies", remove = nothing })
 
--- Who lands the hit being worked out, and on whom.
-local striker, struck = nil, nil
+-- Who lands the hit being worked out, on whom, and the command's data.
+local striker, struck, striking = nil, nil, nil
 
 -- Runs a command that works out a hit with its attacker at hand.
 local function with_striker(data, original, self, unit, ...)
-	if not (factors.any("hits") and data.owner_unit ~= nil) then return original(self, unit, ...) end
-	local was_striker, was_struck = striker, struck
-	striker, struck = data.owner_unit, unit
+	if not (factors.any("damage") or factors.any("hits") and data.owner_unit ~= nil) then return original(self, unit, ...) end
+	local was_striker, was_struck, was_striking = striker, struck, striking
+	striker, struck, striking = data.owner_unit, unit, data
 	local ok, a, b, c = pcall(original, self, unit, ...)
-	striker, struck = was_striker, was_struck
+	striker, struck, striking = was_striker, was_struck, was_striking
 	if not ok then error(a, 0) end
 	return a, b, c
 end
@@ -36,10 +36,40 @@ local function hit_factor(unit)
 	return factors.of("hits", striker, unit)
 end
 
+-- The element of the statuses a hit leaves: fire or poison before any other, as both do damage.
+local function element_of(statuses)
+	local templates, first = game.global("StatusTemplateSettings"), nil
+	for _, name in ipairs(type(statuses) == "table" and statuses or {}) do
+		local element = templates and templates[name] and templates[name].element
+		if element == "fire" or element == "poison" then return element end
+		first = first or element
+	end
+	return first
+end
+
+-- What the functions of api.player.scale_damage hear of the hit on a Helldiver: nil outside one. Every kind of attack
+-- fills the command in its own way: an explosion always says whether it goes through shields, and a tick of a burn or a
+-- poison has the element factors.ticking gave it.
+local function told(unit)
+	local data = struck == unit and striking
+	if not data then return nil end
+	local attacker, kind = data.attacker_unit, nil
+	if data.element then
+		kind = "status"
+	elseif data.damage_type == "melee" then
+		kind = "melee"
+	elseif data.ignore_shields ~= nil then
+		kind = "explosion"
+	elseif attacker and game.global("Unit").alive(attacker) and game.global("EntityAux").has_component(attacker, "flameweapon") then
+		kind = "flame"
+	end
+	return { owner_unit = data.owner_unit, attacker_unit = attacker, kind = kind, element = data.element or element_of(data.hit_status_effects) }
+end
+
 local function scale_of(unit)
 	local aux = game.global("EntityAux")
 	if aux.has_component(unit, "character") then
-		local scale = (effects.get("damage_to_players") or 1) * factors.of("damage", unit)
+		local scale = (effects.get("damage_to_players") or 1) * (factors.any("damage") and factors.of("damage", unit, told(unit)) or 1)
 		return scale ~= 1 and scale
 	end
 	if aux.has_component(unit, "enemy") then return effects.get("damage_to_enemies") end
