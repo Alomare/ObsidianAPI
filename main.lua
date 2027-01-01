@@ -230,7 +230,7 @@ return {
 	gear = guard(gear, { "held", "weapons_of" }),
 	stratagems = guard(stratagems, { "set_unlock" }),
 	units = guard(units, { "list", "is_custom" }),
-	weapons = guard(arms, { "list", "get", "of", "model_of", "is_unlocked", "parse", "set_unlock" }),
+	weapons = guard(arms, { "list", "get", "of", "model_of", "dress", "is_unlocked", "parse", "set_unlock" }),
 	perks = guard(feats, { "list", "get", "is_unlocked", "set_unlock" }),
 	cosmetics = guard(wear, { "define", "list", "get", "worn", "worn_by", "unlock", "lock", "is_unlocked", "set_unlock", "parse" }),
 	enemies = guard(enemies, { "available", "list", "count", "carried", "room", "info", "charging", "attacking", "tentacles", "nearest", "near", "chain", "max_enemies", "waves" }),

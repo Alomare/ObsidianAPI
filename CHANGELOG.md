@@ -2,6 +2,11 @@
 
 New, changed or removed capabilities, one line each, brief and direct. The section of a release becomes the notes of that release.
 
+## 1.65.0
+
+- New: `api.weapons.dress(unit, name)` makes a weapon that a mod spawned itself a custom weapon, with the look and the numbers of the definition.
+- Fixed: Custom weapons with a model are now hidden during emotes and at the extraction, as other weapons are.
+
 ## 1.64.0
 
 - New: `api.player.scale_slow(fn)`, `api.player.add_regen(fn)` and `api.player.scale_detection(fn)` change how much of a slow a Helldiver feels, the health they get back each second, and from how far enemies on patrol raise the alarm.

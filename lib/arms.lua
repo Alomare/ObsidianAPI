@@ -377,6 +377,15 @@ local function install_direct()
 			end
 			return set_visibility(unit, on, ...)
 		end
+		-- Emotes and the way out hide the guns by a group of the game's models, which a look has none of.
+		local group_visibility = U.set_visibility
+		if type(group_visibility) == "function" then
+			U.set_visibility = function(unit, group, on, ...)
+				local look = looks[unit]
+				if not look then return group_visibility(unit, group, on, ...) end
+				if group == "weapon_body" and alive(look.model) then pcall(set_visibility, look.model, on) end
+			end
+		end
 	end
 	return installed.game_object and installed.texts and installed.settings and installed.visibility
 end
@@ -494,6 +503,22 @@ function M.of(unit)
 	if bound then return bound.def.name end
 	local look = unit and looks[unit]
 	return look and look.def.name or nil
+end
+
+-- Makes a weapon unit that a mod spawned itself, of the base's kind, be a custom weapon on this machine: its look, and in
+-- a cleared lobby its numbers. The weapons of a loadout need no call. Answers true, or false and why: "not_available"
+-- (no such custom weapon), "no_unit", "wrong_base" (the unit isn't its base).
+function M.dress(unit, name)
+	local def = defs[name]
+	if not def then return false, "not_available" end
+	if not unit or not alive(unit) then return false, "no_unit" end
+	local ok, path = pcall(game.global("Unit").get_data, unit, "unit_path")
+	if not ok or path ~= def.base_path then return false, "wrong_base" end
+	local bound = instances[unit]
+	if bound and bound.def == def then return true end
+	undraw(unit)
+	bind(unit, def)
+	return true
 end
 
 -- The model drawn over a weapon unit, to paint or light it, or nil. It goes when the weapon goes.
