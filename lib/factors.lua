@@ -222,7 +222,7 @@ end
 -- doesn't say what it is, so its element goes on it on the way (combat.lua tells scale_damage's functions).
 function M.slowing(original, unit, component, effect, state, template, ...)
 	if #lists.slow > 0 and game.global("EntityAux").has_component(unit, "character") then
-		local f = M.of("slow", unit, template.element)
+		local f = M.of("slow", unit, template.element, effect.template_name)
 		if f ~= 1 then template = setmetatable({ amount = math.min(template.amount * f, 1) }, { __index = template }) end
 	end
 	return original(unit, component, effect, state, template, ...)

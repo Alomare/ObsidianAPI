@@ -507,9 +507,10 @@ function M.scale_speed(fn) return factors.add("speed", fn) end
 -- the same on every machine: from what a player wears, say.
 function M.scale_damage(fn) return factors.add("damage", fn) end
 
--- fn(unit, element) answers how much of a slow a Helldiver feels: 0.5 for half of it, 1 or nil for no change. element:
--- "poison", "lightning", "environment" (deep snow and water), "physical" (barbed wire) or "generic_stun". Asked when a
--- slow starts, on the machine that runs the Helldiver.
+-- fn(unit, element, status) answers how much of a slow a Helldiver feels: 0.5 for half of it, 1 or nil for no change. element:
+-- "poison", "lightning", "environment" (deep snow, water, a carried burden), "physical" (barbed wire) or
+-- "generic_stun". status: the name of the slow, such as "difficult_snow" or "carry_burden". Asked when a slow starts, on
+-- the machine that runs the Helldiver.
 function M.scale_slow(fn) return factors.add("slow", fn) end
 
 -- fn(unit) answers the hitpoints a Helldiver gets back each second, on top of the game's and the regen effect: 1, or nil
