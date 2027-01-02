@@ -194,6 +194,7 @@ if game.session_mode then
 		local statuses = rawget(_G, "StatusSettings")
 		if type(statuses) ~= "table" then return end
 		obsidian.hook(statuses.slow, "activate_master", factors.slowing)
+		if statuses.slow.update_master then obsidian.hook(statuses.slow, "update_master", factors.slowed) end
 		obsidian.hook(statuses.burn, "update_master", factors.ticking)
 		obsidian.hook(statuses.damage, "update_master", factors.ticking)
 	end)

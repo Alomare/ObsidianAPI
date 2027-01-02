@@ -509,8 +509,8 @@ function M.scale_damage(fn) return factors.add("damage", fn) end
 
 -- fn(unit, element, status) answers how much of a slow a Helldiver feels: 0.5 for half of it, 1 or nil for no change. element:
 -- "poison", "lightning", "environment" (deep snow, water, a carried burden), "physical" (barbed wire) or
--- "generic_stun". status: the name of the slow, such as "difficult_snow" or "carry_burden". Asked when a slow starts, on
--- the machine that runs the Helldiver.
+-- "generic_stun". status: the name of the slow, such as "difficult_snow" or "carry_burden". Asked when a slow starts and
+-- every frame it lasts, on the machine that runs the Helldiver.
 function M.scale_slow(fn) return factors.add("slow", fn) end
 
 -- fn(unit) answers the hitpoints a Helldiver gets back each second, on top of the game's and the regen effect: 1, or nil
@@ -533,6 +533,8 @@ function M.unscale(fn) return factors.remove(fn) end
 -- and comes back as it was; one they put on meanwhile stays. points: up to 32767. Again while it is up: full and for the
 -- whole time. The game turns a downed Helldiver's shield off.
 local bubbles = {}
+-- Whether a Helldiver's shield is still the bubble, and no other put on since.
+local function is_bubble(s, b) return s.max_shieldpoints == b.max and (s.shield_regen or 0) == 0 end
 function M.bubble(points, seconds, unit)
 	if type(points) ~= "number" or type(seconds) ~= "number" then return false, "bad_type" end
 	if not (points >= 1 and points <= 32767 and seconds > 0) then return false, "out_of_range" end
@@ -542,7 +544,11 @@ function M.bubble(points, seconds, unit)
 	local s = game.master(unit, "shield")
 	if not s then return false, "not_yours" end
 	points = math.floor(points)
-	local b = bubbles[unit] or { shield = s.max_shieldpoints or 0, points = s.shieldpoints or 0, regen = s.shield_regen or 0, delay = s.shield_regen_delay or 0,
+	local b = bubbles[unit]
+	if b and not is_bubble(s, b) then b = nil end
+	-- The game turned it off meanwhile: with the shield pack dropped, or the Helldiver downed.
+	if b and not s.shield_activated then b.on = false end
+	b = b or { shield = s.max_shieldpoints or 0, points = s.shieldpoints or 0, regen = s.shield_regen or 0, delay = s.shield_regen_delay or 0,
 		armor_min = s.armor_min or 0, armor_max = s.armor_max or 0, on = s.shield_activated == true }
 	bubbles[unit] = b
 	b.left, b.max = seconds, points
@@ -560,10 +566,10 @@ local function tick_bubbles(dt)
 			bubbles[unit] = nil
 		elseif b.left <= 0 then
 			bubbles[unit] = nil
-			if s.max_shieldpoints == b.max then
+			if is_bubble(s, b) then
 				game.command(unit, "shield", "set_shield_info", { shield = b.shield, shield_regen = b.regen, shield_regen_delay = b.delay, armor_min = b.armor_min, armor_max = b.armor_max })
 				game.command(unit, "shield", "set_shieldpoints", b.points)
-				game.command(unit, "shield", "set_shield_activated", b.on)
+				game.command(unit, "shield", "set_shield_activated", b.on and s.shield_activated == true)
 			end
 		end
 	end

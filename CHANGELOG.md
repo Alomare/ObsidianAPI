@@ -8,6 +8,9 @@ New, changed or removed capabilities, one line each, brief and direct. The secti
 - New: `api.player.scale_stamina(fn)` changes how fast sprinting uses up the stamina of a Helldiver.
 - Changed: The hit that the functions of `api.player.scale_damage` get also has an `angle`: how far from where the Helldiver faces it comes from, in degrees.
 - Changed: The functions of `api.player.scale_slow` also get the name of the slow, such as `difficult_snow` or `carry_burden`.
+- Changed: The answer of `api.player.scale_slow` is followed while a slow lasts, as with a Helldiver who lands in deep snow.
+- Changed: A factor function that fails once stays in use. Only one that fails 20 times in a row is left out.
+- Fixed: A shield pack dropped during `api.player.bubble` no longer leaves its shield on the Helldiver.
 
 ## 1.65.0
 

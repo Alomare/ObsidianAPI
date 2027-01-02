@@ -43,12 +43,21 @@ local function allowed() return not game.session_mode or obsidian.session.cleare
 
 function M.any(kind) return #lists[kind] > 0 end
 
--- What one mod says, or nil. A mod that fails is logged once and left out from then on.
+-- Failures in a row after which a function is left out.
+local FAILURES = 20
+
+-- What one mod says, or nil. A mod that fails is logged once. One bad moment, such as a body that goes away, doesn't
+-- end a factor for the rest of the session: only a function that keeps failing is left out.
 local function ask(kind, entry, ...)
-	if entry.failed then return nil end
+	if entry.failed == FAILURES then return nil end
 	local ok, f = pcall(entry.run, ...)
-	if ok then return type(f) == "number" and f == f and f or nil end
-	entry.failed = true
+	if ok then
+		entry.failed = nil
+		return type(f) == "number" and f == f and f or nil
+	end
+	entry.failed = (entry.failed or 0) + 1
+	if entry.told then return nil end
+	entry.told = true
 	obsidian.log(kind .. " factor: " .. tostring(f))
 end
 
@@ -220,12 +229,33 @@ end
 
 -- StatusSettings, the functions behind each status: how much a slow takes, and the damage of a burn or a poison, which
 -- doesn't say what it is, so its element goes on it on the way (combat.lua tells scale_damage's functions).
+-- slows: the game's amount of each slow on a Helldiver and the one it has now, by the effect.
+local slows = setmetatable({}, { __mode = "k" })
 function M.slowing(original, unit, component, effect, state, template, ...)
-	if #lists.slow > 0 and game.global("EntityAux").has_component(unit, "character") then
-		local f = M.of("slow", unit, template.element, effect.template_name)
-		if f ~= 1 then template = setmetatable({ amount = math.min(template.amount * f, 1) }, { __index = template }) end
+	if game.global("EntityAux").has_component(unit, "character") then
+		local s = { game = template.amount, now = template.amount }
+		local f = #lists.slow > 0 and M.of("slow", unit, template.element, effect.template_name) or 1
+		if f ~= 1 then
+			s.now = math.min(template.amount * f, 1)
+			template = setmetatable({ amount = s.now }, { __index = template })
+		end
+		slows[effect] = s
 	end
 	return original(unit, component, effect, state, template, ...)
+end
+-- Snow and water slow for as long as the Helldiver is in them, and may start before anyone knows what they wear: the
+-- answer is followed while the slow lasts.
+function M.slowed(original, unit, component, state, effect, ...)
+	local s = slows[effect]
+	if s and not effect.remove and effect.amount == s.now then
+		local f = #lists.slow > 0 and M.of("slow", unit, effect.element, effect.template_name) or 1
+		local now = math.min(s.game * f, 1)
+		if math.abs(now - s.now) > 1e-6 then
+			s.now, effect.amount = now, now
+			if effect.active then game.global("EntityAux").queue_command_master_interface(unit, "movement", "set_slow", 1 - now) end
+		end
+	end
+	return original(unit, component, state, effect, ...)
 end
 function M.ticking(original, unit, component, state, effect, ...)
 	local aux = game.global("EntityAux")
