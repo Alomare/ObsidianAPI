@@ -1526,7 +1526,7 @@ api.ui.hint("Extraction in 60 seconds", 5)
 
 #### Typing with a gamepad
 
-`api.ui.keyboard(opts)` answers an on-screen keyboard for a text box of yours in a menu of the ship, with numbers, letters, some marks, and the icon keys clear, cancel and confirm. For the player on mouse and keyboard it answers `nil, "keyboard"`, as they type with the real one.
+`api.ui.keyboard(opts)` answers an on-screen keyboard for a text box of yours in a menu of the ship, with numbers, letters, some marks, and icon keys for caps lock, erase, clear, cancel and confirm. For the player on mouse and keyboard it answers `nil, "keyboard"`, as they type with the real one.
 
 | In `opts` | What it is |
 |---|---|
@@ -1534,7 +1534,7 @@ api.ui.hint("Extraction in 60 seconds", 5)
 | `text` | What is in the box already |
 | `max` | The most letters, 24 when left out |
 
-Give it the menu's input and draw it every frame. X erases one letter and Y changes the case of the next one. A letter at the start of a word is a capital.
+Give it the menu's input and draw it every frame. Y is caps lock, X erases one letter and B cancels, and the keys for them show the symbol of the button on the player's pad. A letter at the start of a word is a capital.
 
 ```lua
 local kb = api.ui.keyboard({ pad = screen.user_pad_number, text = name })
@@ -2990,9 +2990,9 @@ Messages and map marks, through the game's own HUD.
 - `api.ui.speech(unit, text, seconds)`: Shows `text` over the Helldiver `unit` (any player's, this machine only, with no voice or gesture) for `seconds` (the game's 3 when nil), in the look of the game's quick messages, replacing one that shows. Answers false and "no_avatar" for a unit without the game's customization state.
 - `api.ui.keyboard_height()`: How high a keyboard is.
 - `api.ui.keyboard(opts)`: An on-screen keyboard, for a text box of a mod in a menu of the ship. Answers nil and "keyboard" for the player on mouse and keyboard, who types with the real one. opts: pad (the pad number of the player, the main player's when left out), text (what is there already), max (the most letters, 24 when left out). Each frame, give it the menu's input and draw it. Its text is in `text`, which the mod can also set.
-- `keyboard:at()`: The key chosen: what it types, in small letters, or "clear", "cancel" or "confirm".
+- `keyboard:at()`: The key chosen: what it types, in small letters, or "caps", "erase", "clear", "cancel" or "confirm".
 - `keyboard:go_to(id)`: Chooses a key by what at() answers for it.
-- `keyboard:input(input)`: Takes a frame of a menu's input: the arrows and `select`, `back` to cancel, `square` (X) to erase one letter, and `triangle` (Y) to change the case of the next one. Answers "confirm" or "cancel" when the player is done, "typed" when the text changed, "moved" when the choice did, "full" when a press could do nothing, or nil.
+- `keyboard:input(input)`: Takes a frame of a menu's input: the arrows and `select`, and the buttons shown on their keys: `back` to cancel, `square` (X) to erase one letter, and `triangle` (Y) for caps lock. Answers "confirm" or "cancel" when the player is done, "typed" when the text changed, "moved" when the choice did, "full" when a press could do nothing, or nil.
 - `keyboard:draw(gui, x, y, w, z, dt)`: Draws it in the gui of a menu of the ship, inside the layout the mod has begun, and answers how high it is. x is its left edge, y its top, w its width, z its depth (it takes 5), dt the frame's seconds.
 
 ### api.units

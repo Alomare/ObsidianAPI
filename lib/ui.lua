@@ -167,17 +167,22 @@ function M.speech(unit, text, seconds)
 	return true
 end
 
--- AN ON-SCREEN KEYBOARD, for a player on a gamepad: numbers, letters, some marks, and the keys clear, cancel and confirm.
+-- AN ON-SCREEN KEYBOARD, for a player on a gamepad: numbers, letters, some marks, and a row of keys with icons.
 
 local KEY_H, KEY_GAP, COLUMNS = 38, 4, 10
-local ICONS = { material = "obsidian/keyboard", name = "obsidian_keyboard", clear = 0, cancel = 1, confirm = 2, side = 20 }
+local ICONS = { material = "obsidian/keyboard", name = "obsidian_keyboard", cells = 8, clear = 0, cancel = 1, confirm = 2, caps = 3, erase = 4, side = 20 }
+-- The gamepad's button for a key, as the game names it in its texts: its symbol is the one of the player's pad.
+local BUTTONS, BUTTON_SIDE = { caps = "#triangle", erase = "#square", cancel = "#circle" }, 26
+local GREY, GOLD = { 255, 198, 198, 198 }, { 255, 240, 175, 80 }
 -- Each key: id (what it types, or what it does), col, wide (in columns).
 local ROWS, KEYS = {}, {}
 for r, line in ipairs({ "1234567890", "qwertyuiop", "asdfghjkl-", "zxcvbnm.'!", "?&" }) do
 	ROWS[r] = {}
 	for c in line:gmatch(".") do table.insert(ROWS[r], { id = c, col = #ROWS[r] + 1, wide = 1 }) end
 end
-for _, k in ipairs({ { id = " ", col = 3, wide = 5 }, { id = "clear", col = 8, wide = 1 }, { id = "cancel", col = 9, wide = 1 }, { id = "confirm", col = 10, wide = 1 } }) do table.insert(ROWS[5], k) end
+table.insert(ROWS[5], { id = " ", col = 3, wide = 8 })
+ROWS[6] = {}
+for i, id in ipairs({ "caps", "erase", "clear", "cancel", "confirm" }) do ROWS[6][i] = { id = id, col = i * 2 - 1, wide = 2 } end
 for r, row in ipairs(ROWS) do for i, k in ipairs(row) do KEYS[k.id] = { row = r, at = i } end end
 
 -- At load, as a gui takes its list of materials when it is made.
@@ -204,10 +209,10 @@ function M.keyboard(opts)
 	local settings = game.global("GameSettings")
 	local pad = opts.pad or (settings and settings.get_main_pad_number())
 	if pad == game.global("KEYBOARD_MOUSE_PAD_NUMBER") then return nil, "keyboard" end
-	return setmetatable({ text = opts.text or "", max = max, row = 2, key = 1, col = 1, time = 0 }, Keyboard)
+	return setmetatable({ pad = pad, text = opts.text or "", max = max, caps = false, row = 2, key = 1, col = 1, time = 0 }, Keyboard)
 end
 
--- The key chosen: what it types, in small letters, or "clear", "cancel" or "confirm".
+-- The key chosen: what it types, in small letters, or "caps", "erase", "clear", "cancel" or "confirm".
 function Keyboard:at() return ROWS[self.row][self.key].id end
 
 -- Chooses a key by what at() answers for it.
@@ -218,26 +223,31 @@ function Keyboard:go_to(id)
 	return true
 end
 
--- A letter at the start of a word is a capital; `flip` is the other case, for one letter.
-local function capitals(self)
-	local first = self.text == "" or self.text:find("[ %-]$") ~= nil
-	return first ~= (self.flip == true)
-end
+-- A letter at the start of a word is a capital, and with caps lock all are.
+local function capitals(self) return self.caps or self.text == "" or self.text:find("[ %-]$") ~= nil end
 
--- Takes a frame of a menu's input: the arrows and `select`, `back` to cancel, `square` (X) to erase one letter, and `triangle`
--- (Y) to change the case of the next one. Answers "confirm" or "cancel" when the player is done, "typed" when the text
--- changed, "moved" when the choice did, "full" when a press could do nothing, or nil.
-function Keyboard:input(input)
-	if input.back then return "cancel" end
-	if input.triangle then
-		self.flip = not self.flip
+local function press(self, id)
+	if id == "confirm" or id == "cancel" then return id end
+	if id == "caps" then
+		self.caps = not self.caps
 		return "moved"
 	end
-	if input.square then
+	if id == "clear" or id == "erase" then
 		if self.text == "" then return "full" end
-		self.text, self.flip = self.text:gsub("[^\128-\191][\128-\191]*$", ""), nil
+		self.text = id == "clear" and "" or self.text:gsub("[^\128-\191][\128-\191]*$", "")
 		return "typed"
 	end
+	if letters(self.text) >= self.max then return "full" end
+	self.text = self.text .. (capitals(self) and id:upper() or id)
+	return "typed"
+end
+
+-- Takes a frame of a menu's input: the arrows and `select`, and the buttons shown on their keys: `back` to cancel, `square` (X)
+-- to erase one letter, and `triangle` (Y) for caps lock. Answers "confirm" or "cancel" when the player is done, "typed" when the text
+-- changed, "moved" when the choice did, "full" when a press could do nothing, or nil.
+function Keyboard:input(input)
+	local id = input.back and "cancel" or input.triangle and "caps" or input.square and "erase"
+	if id then return press(self, id) end
 	if input.left or input.right then
 		local row = ROWS[self.row]
 		self.key = (self.key - 1 + (input.left and -1 or 1)) % #row + 1
@@ -251,17 +261,7 @@ function Keyboard:input(input)
 		end
 		return "moved"
 	end
-	if not input.select then return nil end
-	local id = self:at()
-	if id == "confirm" or id == "cancel" then return id end
-	if id == "clear" then
-		if self.text == "" then return "full" end
-		self.text, self.flip = "", nil
-		return "typed"
-	end
-	if letters(self.text) >= self.max then return "full" end
-	self.text, self.flip = self.text .. (capitals(self) and id:upper() or id), nil
-	return "typed"
+	return input.select and press(self, self:at()) or nil
 end
 
 -- Draws it in the gui of a menu of the ship, inside the layout the mod has begun, and answers how high it is. x is its left
@@ -271,24 +271,34 @@ function Keyboard:draw(gui, x, y, w, z, dt)
 	local font = game.global("FontSettings").fonts.body_large
 	self.time = self.time + (dt or 0)
 	local column, upper = (w + KEY_GAP) / COLUMNS, capitals(self)
+	local lm = game.global("LocalizationManager")
+	local function paint(c) return Color(c[1], c[2], c[3], c[4]) end
 	for r, row in ipairs(ROWS) do
 		for i, k in ipairs(row) do
 			local kw = k.wide * column - KEY_GAP
 			local kx, ky = x + (k.col - 1) * column, y - r * (KEY_H + KEY_GAP) + KEY_GAP
-			-- A rectangle goes by its middle, a picture by its corner.
-			gui:draw_rect(V3(kx + kw / 2, ky + KEY_H / 2, z), V2(kw, KEY_H), Color(255, 30, 30, 30))
+			gui:draw_texture("listbox_01", V3(kx, ky, z), V2(kw, KEY_H), "color", Color(255, 255, 255, 255))
 			if r == self.row and i == self.key then
 				gui:draw_texture("selectionbox_01", V3(kx, ky, z + 1), V2(kw, KEY_H), "color", Color(160 + 40 * math.cos(self.time * 6), 255, 255, 255))
 			end
 			local icon = ICONS[k.id]
-			if icon and ICONS.listed then
-				local s = ICONS.side
-				gui:draw_texture(ICONS.name, V3(kx + (kw - s) / 2, ky + (KEY_H - s) / 2, z + 3), V2(s, s), "color", Color(255, 198, 198, 198),
-					"uv", { V2(icon / 4, 0), V2((icon + 1) / 4, 1) })
+			if icon then
+				local s, c = ICONS.side, k.id == "caps" and self.caps and GOLD or GREY
+				-- The symbol of its button, then the icon, both in the middle.
+				local button = BUTTONS[k.id] and lm:get_modified_string(BUTTONS[k.id], "pad" .. tostring(self.pad))
+				local bw = button and gui:get_text_bounds(button, BUTTON_SIDE, font.class) + 8 or 0
+				local from = kx + (kw - s - bw) / 2
+				if button then
+					gui:draw_text(button, V3(from, ky + KEY_H / 2 - BUTTON_SIDE * 0.235, z + 3), "color", Color(255, 255, 255, 255), "font_size", BUTTON_SIDE, "font_name", font.class)
+				end
+				if ICONS.listed then
+					gui:draw_texture(ICONS.name, V3(from + bw, ky + (KEY_H - s) / 2, z + 3), V2(s, s), "color", paint(c),
+						"uv", { V2(icon / ICONS.cells, 0), V2((icon + 1) / ICONS.cells, 1) })
+				end
 			elseif k.id == " " then
-				gui:draw_rect(V3(kx + kw / 2, ky + 13, z + 3), V2(kw * 0.5, 2), Color(255, 198, 198, 198))
+				gui:draw_rect(V3(kx + kw / 2, ky + 13, z + 3), V2(kw * 0.5, 2), paint(GREY))
 			else
-				local s = icon and ({ clear = "<", cancel = "X", confirm = "OK" })[k.id] or upper and k.id:upper() or k.id
+				local s = upper and k.id:upper() or k.id
 				gui:draw_text(s, V3(kx + (kw - gui:get_text_bounds(s, font.font_size, font.class)) / 2, ky + KEY_H / 2 - 6, z + 3), "color", Color(255, 255, 255, 255),
 					"font_size", font.font_size, "font_name", font.class)
 			end
