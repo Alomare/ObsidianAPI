@@ -183,6 +183,7 @@ if game.session_mode then
 	obsidian.hook("MoverComponent", "update_masters", factors.movers)
 	obsidian.hook("HealthComponent", "update_masters", factors.healing)
 	obsidian.hook("EnemyUtility", "check_alert", factors.detecting)
+	obsidian.hook("CharacterSubstateSprint", "update_sprint", factors.sprinting)
 	for _, name in ipairs({ "FirearmComponent", "FlameweaponComponent", "LauncherComponent" }) do
 		obsidian.hook(name, "command_master", factors.reloading)
 	end

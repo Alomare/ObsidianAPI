@@ -47,6 +47,29 @@ local function element_of(statuses)
 	return first
 end
 
+-- How far a hit comes from where the Helldiver faces, in degrees: 0 ahead, 180 behind, nil when nothing says. The game's
+-- angle_hit is right for a blast. For a bullet it's the point of the body it touched, so who shoots comes first, and it
+-- is 0 when the game didn't look.
+local function angle_of(unit, data, kind)
+	if kind == "status" then return nil end
+	local U = game.global("Unit")
+	if kind ~= "explosion" or (data.angle_hit or 0) == 0 then
+		for _, source in ipairs({ data.attacker_unit or false, data.owner_unit or false }) do
+			if source and source ~= unit and U.alive(source) then
+				local at, from = U.world_position(unit, 0), U.world_position(source, 0)
+				local faces = game.global("Quaternion").forward(U.world_rotation(unit, 0))
+				local x, y = from.x - at.x, from.y - at.y
+				if x * x + y * y > 0.01 then
+					return math.abs(math.deg(math.atan2(faces.x * y - faces.y * x, faces.x * x + faces.y * y)))
+				end
+			end
+		end
+	end
+	if (data.angle_hit or 0) == 0 then return nil end
+	local angle = math.abs(math.deg(data.angle_hit)) % 360
+	return angle > 180 and 360 - angle or angle
+end
+
 -- What the functions of api.player.scale_damage hear of the hit on a Helldiver: nil outside one. Every kind of attack
 -- fills the command in its own way: an explosion always says whether it goes through shields, and a tick of a burn or a
 -- poison has the element factors.ticking gave it.
@@ -63,7 +86,8 @@ local function told(unit)
 	elseif attacker and game.global("Unit").alive(attacker) and game.global("EntityAux").has_component(attacker, "flameweapon") then
 		kind = "flame"
 	end
-	return { owner_unit = data.owner_unit, attacker_unit = attacker, kind = kind, element = data.element or element_of(data.hit_status_effects) }
+	return { owner_unit = data.owner_unit, attacker_unit = attacker, kind = kind,
+		element = data.element or element_of(data.hit_status_effects), angle = angle_of(unit, data, kind) }
 end
 
 local function scale_of(unit)

@@ -501,7 +501,8 @@ function M.scale_speed(fn) return factors.add("speed", fn) end
 -- functions multiply, with api.combat.scale too. hit: owner_unit (who is behind it: a Helldiver, an enemy, or nil),
 -- attacker_unit (the weapon, the grenade, the enemy), kind ("melee", "explosion", "flame" for a flamethrower's fire,
 -- "status" for a tick of a burn or a poison, nil for bullets, beams, arcs and the rest) and element ("fire", "poison",
--- "lightning"..., of the damage or of the status it leaves, or nil). hit is nil when the game only asks what a hit
+-- "lightning"..., of the damage or of the status it leaves, or nil) and angle (where it comes from, in degrees from where
+-- the Helldiver faces: 0 ahead, 180 behind, nil when nothing says, as for a burn or a poison). hit is nil when the game only asks what a hit
 -- would cost. Each machine works out hits on the others' Helldivers as well, and the lowest count stands, so answer
 -- the same on every machine: from what a player wears, say.
 function M.scale_damage(fn) return factors.add("damage", fn) end
@@ -520,7 +521,11 @@ function M.add_regen(fn) return factors.add("regen", fn) end
 -- for no change. The host's machine runs most enemies, so answer the same on every machine.
 function M.scale_detection(fn) return factors.add("detection", fn) end
 
--- Stops a function given to scale_speed, scale_damage, scale_slow, add_regen or scale_detection.
+-- fn(unit) answers how fast sprinting uses up a Helldiver's stamina: 0.7 for 30% slower, 1 or nil for no change. Asked
+-- every frame of a sprint, on the machine that runs the Helldiver. Infinite stamina stays infinite.
+function M.scale_stamina(fn) return factors.add("stamina", fn) end
+
+-- Stops a function given to scale_speed, scale_damage, scale_slow, add_regen, scale_detection or scale_stamina.
 function M.unscale(fn) return factors.remove(fn) end
 
 -- A shield around a Helldiver of this machine for some seconds, with the game's bubble. A shield they wear is put aside

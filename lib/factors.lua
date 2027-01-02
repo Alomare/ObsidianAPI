@@ -1,16 +1,16 @@
 -- Factors on what the game works out for a Helldiver: movement, damage taken, hits landed, slows, regeneration, the range
--- enemies notice them at, reloads, changes of weapon and cooldowns. Each is asked from every mod that has a say, and the
+-- enemies notice them at, stamina, reloads, changes of weapon and cooldowns. Each is asked from every mod that has a say, and the
 -- answers multiplied together (regeneration adds up). A value on the body (the mover's velocity_scale, the health's armor) holds one
 -- writer's number and the last one wins; a factor is applied as the game reads the value, on top of whatever
 -- is there, so mods that write those values and mods that use a factor don't undo each other.
--- Behind api.player.scale_speed, scale_damage, scale_slow, add_regen and scale_detection, api.combat.scale_hits,
+-- Behind api.player.scale_speed, scale_damage, scale_slow, add_regen, scale_detection and scale_stamina, api.combat.scale_hits,
 -- api.gear.scale_reload and scale_swap, and api.stratagems.scale_cooldown. main.lua puts the hooks on.
 local game = obsidian.module("lib/game")
 
 local M = {}
 
 local MOST = 100
-local lists = { speed = {}, damage = {}, hits = {}, slow = {}, regen = {}, detection = {}, reload = {}, swap = {}, cooldown = {} }
+local lists = { speed = {}, damage = {}, hits = {}, slow = {}, regen = {}, detection = {}, stamina = {}, reload = {}, swap = {}, cooldown = {} }
 
 local function noop() end
 
@@ -133,6 +133,19 @@ function M.healing(original, self, ...)
 		healed[i] = nil
 	end
 	if not ok then error(err, 0) end
+end
+
+-- CharacterSubstateSprint.update_sprint takes the seconds of a sprint from the stamina.
+function M.sprinting(original, unit, context, ...)
+	if #lists.stamina == 0 then return original(unit, context, ...) end
+	local state = context.state
+	local before = state.sprint_stamina
+	original(unit, context, ...)
+	local now = state.sprint_stamina
+	if before and now and now < before then
+		local f = M.of("stamina", unit)
+		if f ~= 1 then state.sprint_stamina = math.max(now, 0.01, before - (before - now) * f) end
+	end
 end
 
 -- EnemyUtility.check_alert: whether an enemy on patrol raises the alarm at its nearest target.

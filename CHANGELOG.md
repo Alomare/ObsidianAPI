@@ -5,6 +5,8 @@ New, changed or removed capabilities, one line each, brief and direct. The secti
 ## Next
 
 - New: `api.ui.keyboard(opts)` is an on-screen keyboard for menus of the ship, for players on a gamepad. It has numbers, letters, some marks, and icon keys for clear, cancel and confirm. A player on mouse and keyboard gets none.
+- New: `api.player.scale_stamina(fn)` changes how fast sprinting uses up the stamina of a Helldiver.
+- Changed: The hit that the functions of `api.player.scale_damage` get also has an `angle`: how far from where the Helldiver faces it comes from, in degrees.
 
 ## 1.65.0
 

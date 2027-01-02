@@ -537,6 +537,7 @@ Every mod with an answer counts, and the answers multiply. A function that answe
 | `api.player.scale_slow(fn)` | `unit`, `element` | How much of a slow a Helldiver feels |
 | `api.player.add_regen(fn)` | `unit` | Hitpoints a second they get back. These add up |
 | `api.player.scale_detection(fn)` | `unit` | From how far enemies on patrol raise the alarm at them |
+| `api.player.scale_stamina(fn)` | `unit` | How fast sprinting uses up their stamina |
 | `api.gear.scale_reload(fn)` | `unit`, `slot`, `weapon` | How fast they reload: 1.15 is 15% faster |
 | `api.gear.scale_swap(fn)` | `unit` | How fast they change weapons |
 | `api.stratagems.scale_cooldown(fn)` | `unit`, `stratagem` | How long the cooldown of a stratagem is |
@@ -544,7 +545,7 @@ Every mod with an answer counts, and the answers multiply. A function that answe
 
 `api.player.unscale(fn)`, `api.gear.unscale(fn)`, `api.stratagems.unscale(fn)` and `api.combat.unscale_hits(fn)` stop one.
 
-The `hit` of `scale_damage` says what it is: `owner_unit` (who is behind it), `attacker_unit`, `kind` (`"melee"`, `"explosion"`, `"flame"`, `"status"` for a tick of a burn or a poison, or nil) and `element` (`"fire"`, `"poison"` and others, or nil). `hit` itself is nil when the game only asks what a hit would cost.
+The `hit` of `scale_damage` says what it is: `owner_unit` (who is behind it), `attacker_unit`, `kind` (`"melee"`, `"explosion"`, `"flame"`, `"status"` for a tick of a burn or a poison, or nil), `element` (`"fire"`, `"poison"` and others, or nil) and `angle` (where it comes from, in degrees from where the Helldiver faces: 0 is ahead, 180 behind, nil when nothing says). `hit` itself is nil when the game only asks what a hit would cost.
 
 ```lua
 -- Half the damage of explosions for whoever wears the plates, a friend's grenade included.
@@ -2909,11 +2910,12 @@ The local player: staying alive, moving, getting around, looking the part. Avata
 - `api.player.heal_everyone()`: Helping teammates goes through the owner, with the game's own requests.
 - `api.player.revive_everyone()`
 - `api.player.scale_speed(fn)`: fn(unit) answers how fast a Helldiver moves: 1.1 for 10% faster, 1 or nil for no change. Asked every frame for each Helldiver this machine runs, the bots among them, so keep it quick. It covers every way of moving: walking, sprinting, prone, aiming. All functions multiply, on top of the speed effect.
-- `api.player.scale_damage(fn)`: fn(unit, hit) answers what a hit costs a Helldiver, after armor: 0.9 for 10% less, 1 or nil for no change. All functions multiply, with api.combat.scale too. hit: owner_unit (who is behind it: a Helldiver, an enemy, or nil), attacker_unit (the weapon, the grenade, the enemy), kind ("melee", "explosion", "flame" for a flamethrower's fire, "status" for a tick of a burn or a poison, nil for bullets, beams, arcs and the rest) and element ("fire", "poison", "lightning"..., of the damage or of the status it leaves, or nil). hit is nil when the game only asks what a hit would cost. Each machine works out hits on the others' Helldivers as well, and the lowest count stands, so answer the same on every machine: from what a player wears, say.
+- `api.player.scale_damage(fn)`: fn(unit, hit) answers what a hit costs a Helldiver, after armor: 0.9 for 10% less, 1 or nil for no change. All functions multiply, with api.combat.scale too. hit: owner_unit (who is behind it: a Helldiver, an enemy, or nil), attacker_unit (the weapon, the grenade, the enemy), kind ("melee", "explosion", "flame" for a flamethrower's fire, "status" for a tick of a burn or a poison, nil for bullets, beams, arcs and the rest) and element ("fire", "poison", "lightning"..., of the damage or of the status it leaves, or nil) and angle (where it comes from, in degrees from where the Helldiver faces: 0 ahead, 180 behind, nil when nothing says, as for a burn or a poison). hit is nil when the game only asks what a hit would cost. Each machine works out hits on the others' Helldivers as well, and the lowest count stands, so answer the same on every machine: from what a player wears, say.
 - `api.player.scale_slow(fn)`: fn(unit, element) answers how much of a slow a Helldiver feels: 0.5 for half of it, 1 or nil for no change. element: "poison", "lightning", "environment" (deep snow and water), "physical" (barbed wire) or "generic_stun". Asked when a slow starts, on the machine that runs the Helldiver.
 - `api.player.add_regen(fn)`: fn(unit) answers the hitpoints a Helldiver gets back each second, on top of the game's and the regen effect: 1, or nil for none; below 0 it hurts. Those of all functions add up. As the game's, it does nothing for a downed Helldiver. Asked every frame for each Helldiver this machine runs, so keep it quick.
 - `api.player.scale_detection(fn)`: fn(unit) answers how far enemies on patrol notice a Helldiver and raise the alarm: 0.75 for a quarter less, 1 or nil for no change. The host's machine runs most enemies, so answer the same on every machine.
-- `api.player.unscale(fn)`: Stops a function given to scale_speed, scale_damage, scale_slow, add_regen or scale_detection.
+- `api.player.scale_stamina(fn)`: fn(unit) answers how fast sprinting uses up a Helldiver's stamina: 0.7 for 30% slower, 1 or nil for no change. Asked every frame of a sprint, on the machine that runs the Helldiver. Infinite stamina stays infinite.
+- `api.player.unscale(fn)`: Stops a function given to scale_speed, scale_damage, scale_slow, add_regen, scale_detection or scale_stamina.
 - `api.player.bubble(points, seconds, unit)`
 - `api.player.damage(unit, power, opts)`: A hit on any Helldiver, a teammate on another machine included, which lands on the machine that plays the body a moment later. unit: any player's body. power: as a hit's, 0 to 10000. opts.through_armor: no armor stops it. opts.statuses: status templates that go with it. opts.owner: the unit the hit comes from, such as an enemy, for this machine's own players. Answers true once the hit is landed or on its way.
 - `api.player.lives()`
