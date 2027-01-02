@@ -240,7 +240,7 @@ return {
 	combat = guard(combat, { "on_hit", "off_hit" }),
 	vehicles = vehicles,
 	lobby = lobby,
-	ui = guard(ui, { "hint", "open", "close", "menus", "chat" }),
+	ui = guard(ui, { "hint", "open", "close", "menus", "chat", "keyboard", "keyboard_height" }),
 	encyclopedia = encyclopedia,
 	map = map,
 	bots = guard(bots, { "all", "dead", "hazards", "free_pads", "humans", "guests", "player_aboard", "nearest" }),

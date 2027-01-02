@@ -63,7 +63,9 @@
     "lib/bridge.lua"
   ],
   "resources": [
-    { "type": "texture", "name": "obsidian/encyclopedia/lines", "bundle": "9cf71054ea26dddf", "data": "res/encyclopedia_lines.texture" }
+    { "type": "texture", "name": "obsidian/encyclopedia/lines", "bundle": "9cf71054ea26dddf", "data": "res/encyclopedia_lines.texture" },
+    { "type": "texture", "name": "obsidian/keyboard/icons", "bundle": "9cf71054ea26dddf", "data": "res/keyboard.texture" },
+    { "type": "material", "name": "obsidian/keyboard", "bundle": "9cf71054ea26dddf", "data": "res/keyboard.material" }
   ],
   "keybinds": [
     {

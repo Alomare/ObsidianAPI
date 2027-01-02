@@ -2,6 +2,10 @@
 
 New, changed or removed capabilities, one line each, brief and direct. The section of a release becomes the notes of that release.
 
+## Next
+
+- New: `api.ui.keyboard(opts)` is an on-screen keyboard for menus of the ship, for players on a gamepad. It has numbers, letters, some marks, and icon keys for clear, cancel and confirm. A player on mouse and keyboard gets none.
+
 ## 1.65.0
 
 - New: `api.weapons.dress(unit, name)` makes a weapon that a mod spawned itself a custom weapon, with the look and the numbers of the definition.

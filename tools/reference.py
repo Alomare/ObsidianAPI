@@ -49,9 +49,9 @@ RENAMED = {"custom": ("stratagems", {"define": "define", "list": "custom", "unlo
                                       "is_hidden": "is_hidden", "carry": "carry", "uncarry": "uncarry",
                                       "is_carried": "is_carried", "share_cooldown": "share_cooldown",
                                       "unshare_cooldown": "unshare_cooldown", "is_shared": "is_shared"})}
-OBJECTS = {"Bot": "bot", "Drone": "drone", "Prop": "prop", "Marker": "marker", "Page": "page", "Panel": "panel", "LightHandle": "light"}
+OBJECTS = {"Bot": "bot", "Drone": "drone", "Prop": "prop", "Marker": "marker", "Page": "page", "Panel": "panel", "LightHandle": "light", "Keyboard": "keyboard"}
 
-FUNC = re.compile(r"^function (M\.camera|M|Bot|Drone|Prop|Marker|Page|Panel|LightHandle)[.:]([A-Za-z_]\w*)\s*\(([^)]*)\)")
+FUNC = re.compile(r"^function (M\.camera|M|Bot|Drone|Prop|Marker|Page|Panel|LightHandle|Keyboard)[.:]([A-Za-z_]\w*)\s*\(([^)]*)\)")
 CONST = re.compile(r"^M\.([A-Z][A-Z_]*)\s*=")
 ALIAS = re.compile(r"^M\.([a-z_]\w*)\s*=\s*([A-Za-z_][\w.]*)\s*$")
 EFFECT = re.compile(r'(?:effects\.define\(\{\s*id\s*=\s*|field_effect\(|switch_effect\()"([a-z_]+)"')
@@ -122,8 +122,8 @@ def render():
 
     out = [MARKER, "", f"## Every call (Obsidian API {version})", ""]
     out.append("Each table of `api`, its calls in the order of the source, and the comment above each one. "
-               "`bot:`, `drone:`, `prop:`, `marker:` and `page:` are methods of what `api.bots.add`, `api.gear.add_drone`, "
-               "`api.world.prop`, `api.map.marker` and `api.mod_settings.page` answer, and under `api.menu`, of the page a build gets. "
+               "`bot:`, `drone:`, `prop:`, `marker:`, `page:` and `keyboard:` are methods of what `api.bots.add`, `api.gear.add_drone`, "
+               "`api.world.prop`, `api.map.marker`, `api.mod_settings.page` and `api.ui.keyboard` answer, and under `api.menu`, of the page a build gets. "
                "Where this list and the guide above disagree, this list is right.")
     for name in sorted(calls):
         out += ["", f"### api.{name}", ""]

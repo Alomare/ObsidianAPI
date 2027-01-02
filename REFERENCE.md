@@ -1523,6 +1523,30 @@ Your words in a hint go through `obsidian.notify` (in Obsidian's Wiki), so `hint
 api.ui.hint("Extraction in 60 seconds", 5)
 ```
 
+#### Typing with a gamepad
+
+`api.ui.keyboard(opts)` answers an on-screen keyboard for a text box of yours in a menu of the ship, with numbers, letters, some marks, and the icon keys clear, cancel and confirm. For the player on mouse and keyboard it answers `nil, "keyboard"`, as they type with the real one.
+
+| In `opts` | What it is |
+|---|---|
+| `pad` | The pad number of the player who types, such as the `user_pad_number` of the menu |
+| `text` | What is in the box already |
+| `max` | The most letters, 24 when left out |
+
+Give it the menu's input and draw it every frame. X erases one letter and Y changes the case of the next one. A letter at the start of a word is a capital.
+
+```lua
+local kb = api.ui.keyboard({ pad = screen.user_pad_number, text = name })
+
+-- In the menu's handle_input:
+local what = kb and kb:input(input)
+if what == "confirm" then name = kb.text end
+if what == "confirm" or what == "cancel" then kb = nil end
+
+-- In its update, inside a layout of its gui: left edge, top, width, depth.
+if kb then kb:draw(gui, 40, 400, 500, z, dt) end
+```
+
 ### The ship's menus
 
 | Call | What it does |
@@ -2275,7 +2299,7 @@ A session mod's hooks, frame functions, effects and edits stop while the lobby i
 
 ## Every call (Obsidian API 1.65.0)
 
-Each table of `api`, its calls in the order of the source, and the comment above each one. `bot:`, `drone:`, `prop:`, `marker:` and `page:` are methods of what `api.bots.add`, `api.gear.add_drone`, `api.world.prop`, `api.map.marker` and `api.mod_settings.page` answer, and under `api.menu`, of the page a build gets. Where this list and the guide above disagree, this list is right.
+Each table of `api`, its calls in the order of the source, and the comment above each one. `bot:`, `drone:`, `prop:`, `marker:`, `page:` and `keyboard:` are methods of what `api.bots.add`, `api.gear.add_drone`, `api.world.prop`, `api.map.marker`, `api.mod_settings.page` and `api.ui.keyboard` answer, and under `api.menu`, of the page a build gets. Where this list and the guide above disagree, this list is right.
 
 ### api.audio
 
@@ -2962,6 +2986,12 @@ Messages and map marks, through the game's own HUD.
 - `api.ui.chat(text)`: A line in the game's text chat from this player, as if typed: every player sees it under this player's name, players without the mod too. Answers false, "not_available" where the game has no chat (the main menu, a game with no player of this machine).
 - `api.ui.with_texts(texts, fn, ...)`: Runs fn with some of the game's text keys showing other words, as LocalizationManager gives them: texts is { key = words }. Only while fn runs, so a screen of the game can be reused with a mod's words and nothing else changes. Answers what fn answers; an error in fn is raised again after.
 - `api.ui.speech(unit, text, seconds)`: Shows `text` over the Helldiver `unit` (any player's, this machine only, with no voice or gesture) for `seconds` (the game's 3 when nil), in the look of the game's quick messages, replacing one that shows. Answers false and "no_avatar" for a unit without the game's customization state.
+- `api.ui.keyboard_height()`: How high a keyboard is.
+- `api.ui.keyboard(opts)`: An on-screen keyboard, for a text box of a mod in a menu of the ship. Answers nil and "keyboard" for the player on mouse and keyboard, who types with the real one. opts: pad (the pad number of the player, the main player's when left out), text (what is there already), max (the most letters, 24 when left out). Each frame, give it the menu's input and draw it. Its text is in `text`, which the mod can also set.
+- `keyboard:at()`: The key chosen: what it types, in small letters, or "clear", "cancel" or "confirm".
+- `keyboard:go_to(id)`: Chooses a key by what at() answers for it.
+- `keyboard:input(input)`: Takes a frame of a menu's input: the arrows and `select`, `back` to cancel, `square` (X) to erase one letter, and `triangle` (Y) to change the case of the next one. Answers "confirm" or "cancel" when the player is done, "typed" when the text changed, "moved" when the choice did, "full" when a press could do nothing, or nil.
+- `keyboard:draw(gui, x, y, w, z, dt)`: Draws it in the gui of a menu of the ship, inside the layout the mod has begun, and answers how high it is. x is its left edge, y its top, w its width, z its depth (it takes 5), dt the frame's seconds.
 
 ### api.units
 
