@@ -151,6 +151,7 @@ local function check(def, s)
 	if def.icon_small ~= nil and type(def.icon_small) ~= "string" then return "bad_type" end
 	if def.icon_material ~= nil and (type(def.icon_material) ~= "string" or def.icon == nil) then return "bad_type" end
 	if not check_values(def.stats) or not check_values(def.attributes) then return "bad_type" end
+	if def.first_person ~= nil and type(def.first_person) ~= "table" then return "bad_type" end
 	return custom.bad_unlock(def.unlock)
 end
 
@@ -422,7 +423,7 @@ local function make(def, s)
 	list[index] = e
 	local record = { name = def.name, base = def.base, slot = slot, index = index, base_index = base_index,
 		base_path = base.unit_path, model = def.model, unit = def.unit, runs = def.runs, stats = clone(def.stats), fire = def.fire, icon = def.icon,
-		icon_small = def.icon_small, unlock = def.unlock, cache = setmetatable({}, { __mode = "k" }) }
+		icon_small = def.icon_small, unlock = def.unlock, first_person = clone(def.first_person), cache = setmetatable({}, { __mode = "k" }) }
 	defs[def.name] = record
 	by_index[slot][index] = record
 	order[#order + 1] = record
@@ -468,6 +469,7 @@ end
 --   attributes   the bars the menus show, as the game's attr_ fields (attr_power = 4)
 --   unlock       "base" (with its base, as when nil), "free", { rank = n } or "manual" (once
 --                api.weapons.unlock(name) is called), as a custom stratagem's
+--   first_person  how a first person mod holds, aims and reloads it: a table that mod reads. The API only keeps it
 -- Answers { name, slot, index }, or nil and a reason. Before the game has its lists, as in a mod's main
 -- chunk, it answers { name, pending = true } and makes the weapon once the lists are there, before the
 -- save's loadout is read.
@@ -491,10 +493,10 @@ function M.list()
 	return out
 end
 
--- The custom weapon by its name, or nil: { name, base, slot, model, unit }.
+-- The custom weapon by its name, or nil: { name, base, slot, model, unit, first_person }.
 function M.get(name)
 	local r = defs[name]
-	return r and { name = r.name, base = r.base, slot = r.slot, model = r.model, unit = r.unit } or nil
+	return r and { name = r.name, base = r.base, slot = r.slot, model = r.model, unit = r.unit, first_person = clone(r.first_person) } or nil
 end
 
 -- The custom weapon a weapon unit is, on any machine that knows it, or nil.

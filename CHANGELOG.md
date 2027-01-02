@@ -6,6 +6,7 @@ New, changed or removed capabilities, one line each, brief and direct. The secti
 
 - New: `api.ui.keyboard(opts)` is an on-screen keyboard for menus of the ship, for players on a gamepad. It has numbers, letters, some marks, and icon keys for caps lock, erase, clear, cancel and confirm, each with the symbol of its gamepad button. A player on mouse and keyboard gets none.
 - New: `api.player.scale_stamina(fn)` changes how fast sprinting uses up the stamina of a Helldiver.
+- New: `api.weapons.define` takes a `first_person` table, which `api.weapons.get` gives back. A first person mod reads from it how to hold, aim and reload the weapon.
 - Changed: The hit that the functions of `api.player.scale_damage` get also has an `angle`: how far from where the Helldiver faces it comes from, in degrees.
 - Changed: The functions of `api.player.scale_slow` also get the name of the slow, such as `difficult_snow` or `carry_burden`.
 - Changed: The answer of `api.player.scale_slow` is followed while a slow lasts, as with a Helldiver who lands in deep snow.
